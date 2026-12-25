@@ -384,17 +384,24 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     let saved = await secureGet("device");
     if (!saved) {
       saved = await makeDevice();
+      device = saved;
       await secureSet("device", saved);
       const registered = await rawApi("device/register", {
         device_id: saved.id, device_token: saved.token, public_jwk: saved.publicJwk,
         label: saved.label, platform: saved.platform
       }, saved);
-      return registered.status;
+      saved.isPrimary = !!registered.primary;
+      await secureSet("device", saved);
+      device = saved;
+      return registered;
     }
     device = saved;
     try {
       const result = await rawApi("device/status", {}, saved);
-      return result.status;
+      saved.isPrimary = !!result.primary;
+      await secureSet("device", saved);
+      device = saved;
+      return result;
     } catch (e) {
       if (/not recognized|not registered|no longer matches/i.test(e.message)) {
         await secureDelete("device");
@@ -414,10 +421,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     showOnly("waitingView");
     try {
       if (!device) device = await secureGet("device");
-      const status = await signInDevice();
+      const state = await signInDevice();
       device = await secureGet("device");
-      if (status === "approved") { enterWorkspace(); }
-      else if (status === "pending") { waitingMode(false); startWaitingPoll(); }
+      if (state.status === "approved") { enterWorkspace(); }
+      else if (state.status === "pending") { waitingMode(false); startWaitingPoll(); }
       else { waitingMode(true); }
     } catch (e) {
       $("waitingTitle").textContent = "ورود کامل نشد";
@@ -436,7 +443,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     pollTimer = setInterval(async () => {
       try {
         const s = await rawApi("device/status");
-        if (s.status === "approved") { clearInterval(pollTimer); toast("دستگاه تأیید شد ✦"); sound("success"); enterWorkspace(); }
+        if (s.status === "approved") {
+          device.isPrimary = !!s.primary;
+          await secureSet("device", device);
+          clearInterval(pollTimer); toast("دستگاه تأیید شد ✦"); sound("success"); enterWorkspace();
+        }
         else if (s.status === "revoked") { clearInterval(pollTimer); waitingMode(true); }
       } catch {}
     }, 4500);
@@ -452,7 +463,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     setPage("transferPage");
     loadItems(); loadDevices();
     clearInterval(pollTimer);
-    pollTimer = setInterval(() => { loadItems(); loadDevices(); }, 9000);
+    pollTimer = setInterval(() => { loadItems(); loadDevices(); }, 6500);
   }
   function setPage(page) {
     ["transferPage","devicesPage","settingsPage"].forEach(id => $(id).classList.toggle("hidden", id !== page));
@@ -613,9 +624,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   async function requestAgain() {
     try {
       await secureDelete("device"); device = null;
-      const status = await signInDevice();
+      const state = await signInDevice();
       device = await secureGet("device");
-      if (status === "approved") enterWorkspace(); else { waitingMode(false); startWaitingPoll(); }
+      if (state.status === "approved") enterWorkspace(); else { waitingMode(false); startWaitingPoll(); }
     } catch (e) { toast(e.message); }
   }
   async function logout() {
