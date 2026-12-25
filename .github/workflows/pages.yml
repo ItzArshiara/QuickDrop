@@ -30,7 +30,7 @@ jobs:
           import json, re
           from pathlib import Path
           html = Path("index.html").read_text(encoding="utf-8")
-          scripts = re.findall(r"<script>([\\s\\S]*?)</script>", html)
+          scripts = re.findall(r"<script>([\s\S]*?)</script>", html)
           if not scripts:
               raise SystemExit("No inline app script found")
           Path("/tmp/quickdrop-app.js").write_text(scripts[-1], encoding="utf-8")
