@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101522"><title>QuickDrop — انتقال سریع</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#0b1020;--panel:#121a2b;--panel2:#172238;--line:#26334b;--text:#eef3ff;--muted:#91a0b9;--blue:#6ea8fe;--cyan:#54d6cf;--danger:#ff7885}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 12% 0%,#1b2b4a 0,transparent 35%),var(--bg);color:var(--text);font-family:Vazirmatn,system-ui,sans-serif;min-height:100vh}
+button,input,textarea{font:inherit}button{cursor:pointer;border:0} .wrap{max-width:1000px;margin:auto;padding:28px 20px 60px}
+header{display:flex;align-items:center;justify-content:space-between;margin-bottom:32px}.brand{display:flex;align-items:center;gap:12px}.logo{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#6ea8fe,#54d6cf);display:grid;place-items:center;color:#071322;font-size:23px;font-weight:800;box-shadow:0 8px 30px #54d6cf25}.brand h1{font-size:21px;margin:0;font-weight:800;letter-spacing:-.5px}.brand p{margin:0;color:var(--muted);font-size:12px}.status{display:flex;align-items:center;gap:8px;color:var(--muted);font-size:12px}.dot{width:8px;height:8px;border-radius:50%;background:var(--cyan);box-shadow:0 0 12px #54d6cf80}
+.hero{margin:0 0 22px}.hero h2{font-size:clamp(23px,4vw,34px);line-height:1.5;margin:0 0 6px;letter-spacing:-1px}.hero p{margin:0;color:var(--muted);font-size:14px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{background:linear-gradient(160deg,#172238ee,#111a2bee);border:1px solid var(--line);border-radius:20px;padding:20px;box-shadow:0 14px 40px #0002}.card h3{margin:0 0 14px;font-size:16px}.drop{border:1.5px dashed #3d5274;border-radius:16px;padding:24px 16px;text-align:center;background:#0c1424;transition:.2s}.drop.over{border-color:var(--cyan);background:#10252a}.upload-icon{font-size:28px;margin-bottom:8px}.drop strong{display:block;font-size:14px}.drop small{display:block;color:var(--muted);margin:5px 0 13px}.btn{border-radius:11px;padding:10px 15px;font-weight:700;font-size:13px;transition:.18s}.primary{background:linear-gradient(120deg,#6ea8fe,#54d6cf);color:#071322}.primary:hover{filter:brightness(1.08);transform:translateY(-1px)}.secondary{background:#263650;color:var(--text)}.ghost{background:transparent;color:var(--muted);border:1px solid var(--line)}.danger{color:var(--danger);background:#3a202c}.full{width:100%}textarea{width:100%;min-height:112px;resize:vertical;background:#0c1424;color:var(--text);border:1px solid var(--line);border-radius:13px;padding:13px;outline:none;font-size:13px;line-height:1.9}textarea:focus,input:focus{border-color:var(--blue)}.row{display:flex;gap:9px;align-items:center;margin-top:12px}.row>*{flex:1}.select{background:#0c1424;border:1px solid var(--line);border-radius:11px;padding:10px;color:var(--text);font-size:12px;min-width:0}.section-head{display:flex;align-items:center;justify-content:space-between;margin:26px 0 12px}.section-head h3{margin:0;font-size:17px}.count{font-size:12px;color:var(--muted)}.items{display:grid;gap:10px}.item{display:flex;align-items:center;gap:13px;padding:14px 16px;background:#121b2c;border:1px solid var(--line);border-radius:15px;min-width:0}.fileicon{width:40px;height:40px;border-radius:12px;background:#22334d;display:grid;place-items:center;font-size:19px;flex-shrink:0}.details{min-width:0;flex:1}.details strong{display:block;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.details span{display:block;color:var(--muted);font-size:11px;margin-top:3px}.actions{display:flex;gap:7px;flex-shrink:0}.iconbtn{background:#202e45;color:#dce7fa;border-radius:9px;padding:8px 10px;font-size:12px}.iconbtn:hover{background:#304462}.empty{text-align:center;padding:35px;color:var(--muted);background:#111a2b;border:1px dashed var(--line);border-radius:15px;font-size:13px}.hidden{display:none!important}.auth{max-width:420px;margin:10vh auto;background:var(--panel);border:1px solid var(--line);border-radius:22px;padding:28px;box-shadow:0 20px 70px #0005}.auth h2{margin:0 0 8px}.auth p{color:var(--muted);font-size:13px;line-height:1.9}.auth input{width:100%;background:#0c1424;border:1px solid var(--line);border-radius:12px;padding:12px;color:white;direction:ltr;margin:10px 0}.notice{font-size:12px;color:var(--cyan);min-height:24px;margin-top:10px}.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#e8f4ff;color:#102038;padding:11px 18px;border-radius:12px;font-size:13px;font-weight:700;box-shadow:0 10px 35px #0005;z-index:10}.foot{text-align:center;color:#687995;font-size:11px;margin-top:30px}
+@media(max-width:700px){.wrap{padding:18px 14px 40px}.grid{grid-template-columns:1fr}.card{padding:16px}.status{font-size:0}.status .dot{width:9px;height:9px}.item{padding:12px;gap:9px}.actions{gap:5px}.iconbtn{padding:8px}.hero{margin-bottom:17px}}
+</style>
+</head>
+<body>
+<div id="auth" class="auth">
+ <div class="brand"><div class="logo">↗</div><div><h1>QuickDrop</h1><p>فضای شخصی انتقال فایل و متن</p></div></div>
+ <h2 style="margin-top:24px">ورود به فضای شخصی</h2>
+ <p>برای ورود، ایمیلت رو وارد کن. لینک ورود برات ارسال می‌شه و می‌تونی با همون حساب از دستگاه‌های دیگه هم استفاده کنی.</p>
+ <form id="loginForm"><input id="email" type="email" placeholder="name@example.com" autocomplete="email" required><button class="btn primary full" type="submit">ارسال لینک ورود</button></form>
+ <div id="authNotice" class="notice"></div>
+</div>
+<div id="app" class="hidden">
+<div class="wrap">
+<header><div class="brand"><div class="logo">↗</div><div><h1>QuickDrop</h1><p>هر چیزی، بین همه دستگاه‌هات</p></div></div><div class="status"><span class="dot"></span><span>اتصال زنده</span><button id="logout" class="btn ghost">خروج</button></div></header>
+<section class="hero"><h2>چی رو می‌خوای منتقل کنی؟</h2><p>بفرستش؛ چند لحظه بعد روی دستگاه‌های دیگه‌ات هم آماده‌ست.</p></section>
+<div class="grid">
+<section class="card"><h3>📁 ارسال فایل</h3><div id="drop" class="drop"><div class="upload-icon">☁️</div><strong>فایل رو اینجا رها کن</strong><small>یا از دستگاهت انتخاب کن · حداکثر ۱۰۰ مگابایت</small><button id="pick" class="btn secondary" type="button">انتخاب فایل</button><input id="fileInput" type="file" class="hidden"></div><div class="row"><label for="fileExpiry" style="font-size:12px;color:var(--muted)">حذف خودکار</label><select id="fileExpiry" class="select"><option value="1">۱ ساعت</option><option value="24" selected>۲۴ ساعت</option><option value="0">هرگز</option></select></div></section>
+<section class="card"><h3>✍️ ارسال متن</h3><textarea id="textInput" placeholder="متن، لینک، کد یا هر چیزی رو اینجا بنویس..."></textarea><div class="row"><select id="textExpiry" class="select"><option value="1">حذف بعد از ۱ ساعت</option><option value="24" selected>حذف بعد از ۲۴ ساعت</option><option value="0">بدون انقضا</option></select><button id="sendText" class="btn primary">ارسال متن</button></div></section>
+</div>
+<div class="section-head"><h3>آخرین موارد</h3><span id="count" class="count">۰ مورد</span></div>
+<div id="items" class="items"><div class="empty">در حال بارگذاری...</div></div>
+<div class="foot">QuickDrop · فضای شخصی و خصوصی تو</div>
+</div>
+</div>
+<div id="toast" class="toast hidden"></div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+(function(){
+const SUPABASE_URL='https://uszljwhvuvkowdecoxmi.supabase.co';
+const SUPABASE_KEY='sb_publishable_qG1xL8mwHgPW2mwLump8nA_G7gAk8_J';
+const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY);
+const $=id=>document.getElementById(id);
+let currentUser=null,channel=null,items=[];
+function toast(msg){$('toast').textContent=msg;$('toast').classList.remove('hidden');clearTimeout(toast.t);toast.t=setTimeout(()=>$('toast').classList.add('hidden'),2600)}
+function expiry(hours){return hours==='0'?null:new Date(Date.now()+Number(hours)*3600000).toISOString()}
+function faNum(n){return new Intl.NumberFormat('fa-IR').format(n)}
+function sizeText(n){if(!n)return '';if(n<1024)return faNum(n)+' بایت';if(n<1048576)return (n/1024).toFixed(1)+' کیلوبایت';return (n/1048576).toFixed(1)+' مگابایت'}
+function timeText(s){return new Date(s).toLocaleString('fa-IR',{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})}
+function safe(s){return String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function showApp(user){currentUser=user;$('auth').classList.add('hidden');$('app').classList.remove('hidden');loadItems();if(channel)sb.removeChannel(channel);channel=sb.channel('quickdrop-live').on('postgres_changes',{event:'*',schema:'public',table:'items'},()=>loadItems()).subscribe()}
+async function authCheck(){const {data}=await sb.auth.getSession();if(data.session)showApp(data.session.user)}
+$('loginForm').addEventListener('submit',async e=>{e.preventDefault();const email=$('email').value.trim();$('authNotice').textContent='در حال ارسال...';const {error}=await sb.auth.signInWithOtp({email,options:{emailRedirectTo:window.location.href,shouldCreateUser:true}});$('authNotice').textContent=error?'خطا: '+error.message:'لینک ورود ارسال شد. ایمیلت رو بررسی کن؛ ممکنه پوشه Spam هم لازم باشه.'});
+$('logout').onclick=async()=>{await sb.auth.signOut();if(channel)sb.removeChannel(channel);$('app').classList.add('hidden');$('auth').classList.remove('hidden');toast('از حساب خارج شدی')};
+async function loadItems(){
+ if(!currentUser)return;
+ await cleanupExpired();
+ const {data,error}=await sb.from('items').select('*').order('created_at',{ascending:false}).limit(100);
+ if(error){$('items').innerHTML='<div class="empty">خطا در دریافت موارد: '+safe(error.message)+'</div>';return}
+ items=data||[];$('count').textContent=faNum(items.length)+' مورد';
+ if(!items.length){$('items').innerHTML='<div class="empty">هنوز چیزی نفرستادی؛ اولین فایل یا متن رو همین‌جا ارسال کن ✨</div>';return}
+ $('items').innerHTML=items.map(it=>{
+ const isText=it.kind==='text',title=isText?(it.text_content||'').split('\n')[0].slice(0,90):(it.file_name||'فایل');
+ const meta=isText?'متن · '+timeText(it.created_at):sizeText(it.file_size)+' · '+timeText(it.created_at);
+ const expiryLabel=it.expires_at?' · حذف '+timeText(it.expires_at):' · بدون انقضا';
+ return '<article class="item"><div class="fileicon">'+(isText?'📝':'📄')+'</div><div class="details"><strong title="'+safe(title)+'">'+safe(title||'بدون عنوان')+'</strong><span>'+meta+expiryLabel+'</span></div><div class="actions">'+(isText?'<button class="iconbtn" data-copy="'+it.id+'">کپی</button>':'<button class="iconbtn" data-download="'+it.id+'">دریافت</button>')+'<button class="iconbtn" data-delete="'+it.id+'" aria-label="حذف">✕</button></div></article>'
+ }).join('');
+}
+async function cleanupExpired(){
+ const {data}=await sb.from('items').select('id,file_path').not('expires_at','is',null).lte('expires_at',new Date().toISOString());
+ if(!data||!data.length)return;
+ const paths=data.filter(x=>x.file_path).map(x=>x.file_path);
+ if(paths.length)await sb.storage.from('quickdrop-files').remove(paths);
+ await sb.from('items').delete().in('id',data.map(x=>x.id));
+}
+$('items').addEventListener('click',async e=>{
+ const b=e.target.closest('button');if(!b)return;const id=b.dataset.copy||b.dataset.download||b.dataset.delete;const it=items.find(x=>x.id===id);if(!it)return;
+ if(b.dataset.copy){await navigator.clipboard.writeText(it.text_content||'');toast('متن کپی شد')}
+ if(b.dataset.download){const {data,error}=await sb.storage.from('quickdrop-files').createSignedUrl(it.file_path,60);if(error){toast('خطا در دریافت فایل');return}const a=document.createElement('a');a.href=data.signedUrl;a.download=it.file_name||'download';a.target='_blank';document.body.appendChild(a);a.click();a.remove()}
+ if(b.dataset.delete){if(!confirm('این مورد برای همیشه حذف بشه؟'))return;if(it.file_path)await sb.storage.from('quickdrop-files').remove([it.file_path]);const {error}=await sb.from('items').delete().eq('id',id);if(error)toast('حذف انجام نشد');else{toast('حذف شد');loadItems()}}
+});
+async function uploadFile(file){
+ if(!file)return;if(file.size>104857600){toast('حجم فایل باید کمتر از ۱۰۰ مگابایت باشه');return}
+ const id=crypto.randomUUID(),path=currentUser.id+'/'+id+'/'+file.name.replace(/[\\/]/g,'_');
+ toast('در حال آپلود فایل...');
+ const up=await sb.storage.from('quickdrop-files').upload(path,file,{contentType:file.type||'application/octet-stream',upsert:false});
+ if(up.error){toast('آپلود ناموفق: '+up.error.message);return}
+ const {error}=await sb.from('items').insert({id,kind:'file',file_path:path,file_name:file.name,mime_type:file.type||null,file_size:file.size,expires_at:expiry($('fileExpiry').value)});
+ if(error){await sb.storage.from('quickdrop-files').remove([path]);toast('ثبت فایل ناموفق بود: '+error.message);return}
+ toast('فایل ارسال شد ✓');loadItems()
+}
+$('pick').onclick=()=>$('fileInput').click();
+$('fileInput').onchange=e=>{if(e.target.files[0])uploadFile(e.target.files[0]);e.target.value=''};
+const drop=$('drop');['dragenter','dragover'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.add('over')}));['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over')}));drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)uploadFile(f)});
+$('sendText').onclick=async()=>{const text=$('textInput').value.trim();if(!text){toast('اول متنت رو بنویس');return}const {error}=await sb.from('items').insert({kind:'text',text_content:text,expires_at:expiry($('textExpiry').value)});if(error){toast('ارسال ناموفق: '+error.message);return}$('textInput').value='';toast('متن ارسال شد ✓');loadItems()};
+sb.auth.onAuthStateChange((_event,session)=>{if(session&&!currentUser)showApp(session.user);if(!session&&currentUser){currentUser=null;$('app').classList.add('hidden');$('auth').classList.remove('hidden')}});
+authCheck();
+})();
+</script>
+</body></html>
