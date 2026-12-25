@@ -15,7 +15,40 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Validate frontend JavaScript and manifest
+        run: |
+          python - <<'PY'
+          import json, re
+          from pathlib import Path
+          html = Path("index.html").read_text(encoding="utf-8")
+          scripts = re.findall(r"<script>([\\s\\S]*?)</script>", html)
+          if not scripts:
+              raise SystemExit("No inline app script found")
+          Path("/tmp/quickdrop-app.js").write_text(scripts[-1], encoding="utf-8")
+          json.loads(Path("manifest.webmanifest").read_text(encoding="utf-8"))
+          print("HTML script extracted; web manifest parses.")
+          PY
+          node --check /tmp/quickdrop-app.js
+      - name: Check PWA files
+        run: |
+          test -s index.html
+          test -s manifest.webmanifest
+          test -s sw.js
+          test -s icon.svg
+          echo "PWA shell files are present."
+
   deploy:
+    needs: validate
+    if: ${{ github.event.repository.private == false }}
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
