@@ -115,6 +115,7 @@ Deno.serve(async (req: Request) => {
     return json({ devices: data ?? [], current_device_id: deviceId });
   }
   if (action === "devices/approve") {
+    if (!current.is_primary) return fail("Only the primary device can approve new devices.", 403);
     if (!validUuid(targetId)) return fail("Invalid device request");
     const { data: target } = await admin.from("quickdrop_devices").select("*").eq("id", targetId).eq("user_id", user.id).maybeSingle();
     if (!target || target.status !== "pending" || !target.approval_nonce || target.approval_nonce !== body.nonce) return fail("This request is no longer available.", 409);
@@ -131,12 +132,14 @@ Deno.serve(async (req: Request) => {
     return json({ approved: true });
   }
   if (action === "devices/deny") {
+    if (!current.is_primary) return fail("Only the primary device can deny requests.", 403);
     if (!validUuid(targetId)) return fail("Invalid device request");
     const { error } = await admin.from("quickdrop_devices").update({ status: "revoked", approval_nonce: null, nonce_expires_at: null }).eq("id", targetId).eq("user_id", user.id).eq("status", "pending");
     if (error) return fail("Could not deny this request.", 500);
     return json({ denied: true });
   }
   if (action === "devices/revoke") {
+    if (!current.is_primary) return fail("Only the primary device can revoke devices.", 403);
     if (!validUuid(targetId) || targetId === deviceId) return fail("You cannot remove this active device.");
     const { data: target } = await admin.from("quickdrop_devices").select("id,is_primary,status").eq("id", targetId).eq("user_id", user.id).maybeSingle();
     if (!target || target.status !== "approved" || target.is_primary) return fail("The primary device cannot be removed here.", 403);
