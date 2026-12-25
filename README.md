@@ -3,16 +3,21 @@
 Private cross-device file and text transfer app.
 
 ## Stack
-- Static single-page app served by a Supabase Edge Function.
+- Single-page Persian RTL web app.
 - Supabase Auth (email magic link), Postgres + RLS, private Storage bucket, Realtime.
-- The GitHub repository is private; only the Supabase publishable key is used in the browser.
+- GitHub repository is private; only the Supabase publishable key is included in browser code.
+- GitHub Actions workflow is ready to publish the app to GitHub Pages.
+
+## Supabase
+- Project: `QuickDrop` (Frankfurt / eu-central-1).
+- Private file bucket: `quickdrop-files` (100 MB per file).
+- `public.items` is protected by RLS and restricted to the owner's approved email.
+- Realtime is enabled for item changes.
+- A scheduled cleanup job runs every minute and removes expired metadata and file objects.
 
 ## Deployment
-The Edge Function `quickdrop` serves the `index.html` app at:
-`https://uszljwhvuvkowdecoxmi.supabase.co/functions/v1/quickdrop`
+The GitHub Pages workflow is at `.github/workflows/pages.yml`.
+GitHub Pages on a personal Free account requires the repository to be public; private repositories need GitHub Pro for Pages. The repository has intentionally been kept private until the owner approves any visibility change.
 
-## Notes
-- Only the allowlisted account email can access stored items.
-- Files are stored in a private bucket and downloaded using short-lived signed URLs.
-- Expired items are purged when the app is opened or refreshed. If the app is never opened again, physical cleanup waits until the next visit.
-- Maximum file size: 100 MB.
+## Expiry
+Items can be set to expire after 1 hour, 24 hours, or never. A scheduled cleanup job removes expired files and their metadata.
