@@ -30,5 +30,11 @@ Deno.serve(async (req: Request) => {
   }
   const { error: deleteError } = await admin.from("items").delete().in("id", expired.map((x) => x.id));
   if (deleteError) return Response.json({ error: deleteError.message }, { status: 500 });
+  const retentionCutoff = new Date(Date.now() - 30 * 86400000).toISOString();
+  await Promise.all([
+    admin.from("quickdrop_email_approvals").delete().lt("created_at", new Date(Date.now() - 86400000).toISOString()),
+    admin.from("quickdrop_shares").delete().or("expires_at.lt." + retentionCutoff + ",revoked_at.lt." + retentionCutoff),
+    admin.from("quickdrop_activity").delete().lt("created_at", new Date(Date.now() - 180 * 86400000).toISOString())
+  ]);
   return Response.json({ deleted: expired.length });
 });
