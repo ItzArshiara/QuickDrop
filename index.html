@@ -997,8 +997,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
             const ticket = await rawApi("items/download-ticket", { target_id: item.id });
             const response = await fetch(ticket.url, { headers: { Range: "bytes=" + start + "-" + end }, cache: "no-store" });
             if (response.status !== 206) throw new Error(response.status === 200 ? "سرور دانلود تکه‌ای را پشتیبانی نکرد." : "پاسخ سرور دانلود معتبر نبود (" + response.status + ").");
-            const range = response.headers.get("content-range") || "";
-            if (!range.startsWith("bytes " + start + "-" + end + "/")) throw new Error("بازه دریافتی با بخش درخواستی هماهنگ نیست.");
+            const range = response.headers.get("content-range");
+            if (range && !range.startsWith("bytes " + start + "-" + end + "/")) throw new Error("بازه دریافتی با بخش درخواستی هماهنگ نیست.");
             const received = await response.blob();
             if (received.size !== expected) throw new Error("دریافت این بخش ناقص بود.");
             await downloadSet(cacheKey, received);
