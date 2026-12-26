@@ -6,7 +6,7 @@ const matches = [...html.matchAll(/<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/scri
 if (!matches.length) throw new Error("No inline application script found in index.html");
 
 for (let i = 0; i < matches.length; i++) {
-  const temp = \`.quickdrop-inline-\${i}.mjs\`;
+  const temp = "quickdrop-inline-" + i + ".mjs";
   writeFileSync(temp, matches[i][1]);
   const check = spawnSync(process.execPath, ["--check", temp], { encoding: "utf8" });
   unlinkSync(temp);
