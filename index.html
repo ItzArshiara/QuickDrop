@@ -824,7 +824,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
         endpoint: TUS_ENDPOINT,
         retryDelays: [0, 1000, 3000, 5000, 10000, 20000],
         chunkSize: 6 * 1024 * 1024,
-        headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + session.access_token, "x-signature": ticket.token },
+        headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + session.access_token, "x-signature": ticket.token, "x-upsert": "true" },
         metadata: { bucketName: BUCKET, objectName: ticket.path, contentType: file.type || "application/octet-stream", cacheControl: "3600" },
         fingerprint: () => Promise.resolve("quickdrop:" + ticket.path + ":" + file.size + ":" + file.lastModified),
         storeFingerprintForResuming: true,
