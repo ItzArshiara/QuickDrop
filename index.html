@@ -257,6 +257,27 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
  *,*:before,*:after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}
 }
 
+
+/* QuickDrop workspace upgrades */
+.library-tools{display:grid;grid-template-columns:minmax(180px,1fr) repeat(2,minmax(125px,170px));gap:9px;margin:0 0 12px}
+.library-tools input,.library-tools select{width:100%;min-width:0;background:#0b1526;color:#e8f0ff;border:1px solid var(--line);border-radius:12px;padding:11px 13px;font-size:10px;outline:0}
+.library-tools input:focus,.library-tools select:focus{border-color:rgba(137,185,255,.62);box-shadow:0 0 0 3px rgba(137,185,255,.09)}
+.library-bulk{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 13px;margin:0 0 10px;border:1px solid rgba(255,135,153,.18);background:rgba(255,110,133,.055);border-radius:13px;font-size:10px;color:#d9e3f3}
+.library-bulk[hidden],.upload-progress[hidden]{display:none}
+.item{position:relative}
+.item-select{width:17px;height:17px;accent-color:#83dccc;flex:none;cursor:pointer}
+.item-preview{display:flex;align-items:center;gap:5px;border:1px solid rgba(125,218,210,.16);background:rgba(105,194,185,.07);color:#aee8df;border-radius:9px;padding:7px 9px;font-size:9px}
+.upload-progress{padding:13px 15px;margin-top:12px;border:1px solid rgba(115,226,208,.18);border-radius:14px;background:rgba(44,119,112,.08)}
+.upload-progress-top{display:flex;justify-content:space-between;gap:10px;color:#cce9e5;font-size:10px;margin-bottom:9px}
+.upload-track{height:6px;border-radius:99px;background:rgba(255,255,255,.09);overflow:hidden}
+.upload-track span{display:block;width:0;height:100%;border-radius:99px;background:linear-gradient(90deg,#91baff,#73e2d0);transition:width .12s}
+.preview-image{display:block;max-width:100%;max-height:62vh;margin:auto;border-radius:13px;object-fit:contain}
+.preview-media{width:100%;max-height:62vh;border-radius:13px}
+.preview-frame{width:100%;height:62vh;border:0;border-radius:12px;background:#fff}
+.preview-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto;direction:auto;text-align:start;color:#dce7f7;font:12px/2 ui-monospace,Consolas,monospace;background:#091426;padding:15px;border-radius:13px}
+.item.selected{border-color:rgba(115,226,208,.45);background:rgba(43,102,100,.13)}
+@media(max-width:650px){.library-tools{grid-template-columns:1fr 1fr}.library-tools input{grid-column:1/-1}.library-bulk{align-items:flex-start}.item-preview{padding:7px}.item-select{margin-inline:2px}}
+
 </style>
 </head>
 <body>
@@ -312,7 +333,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
         <div class="transfer-grid">
           <section class="panel transfer-card">
             <div class="card-head"><div class="card-title"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v4h16v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h3>ارسال فایل</h3><p>تصویر، سند، ویدئو و هر فایل دیگر</p></div></div><span class="pill">تا ۱۰۰ مگابایت</span></div>
-            <div id="dropZone" class="drop-zone"><div class="drop-symbol"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4h16v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div><strong>فایل را اینجا رها کن</strong><small>یا از حافظه‌ی دستگاه انتخابش کن</small><button id="chooseFile" class="btn btn-soft">انتخاب فایل</button><input id="fileInput" type="file" class="hidden"></div>
+            <div id="dropZone" class="drop-zone"><div class="drop-symbol"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4h16v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div><strong>فایل را اینجا رها کن</strong><small>یا از حافظه‌ی دستگاه انتخابش کن</small><button id="chooseFile" class="btn btn-soft">انتخاب فایل</button><input id="fileInput" type="file" class="hidden" multiple></div>
             <div class="control-row"><label for="fileExpiry">حذف خودکار</label><select id="fileExpiry" class="select"><option value="1">بعد از ۱ ساعت</option><option value="24" selected>بعد از ۲۴ ساعت</option><option value="0">هرگز</option></select></div>
           </section>
 
@@ -324,6 +345,16 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
         </div>
 
         <div class="section-head"><div><h3>آخرین انتقال‌ها</h3><p>چیزهایی که اخیراً فرستادی</p></div><span id="itemCount" class="count">در حال بارگذاری…</span></div>
+        <div class="library-tools" role="search" aria-label="جست‌وجو و مرتب‌سازی انتقال‌ها">
+          <input id="itemSearch" type="search" placeholder="جست‌وجو در فایل‌ها و متن‌ها…" aria-label="جست‌وجو">
+          <select id="itemFilter" aria-label="نوع انتقال"><option value="all">همه‌ی موارد</option><option value="file">فقط فایل‌ها</option><option value="text">فقط متن‌ها</option></select>
+          <select id="itemSort" aria-label="مرتب‌سازی"><option value="newest">جدیدترین اول</option><option value="oldest">قدیمی‌ترین اول</option><option value="name">نام الفبایی</option><option value="largest">حجم بیشتر</option></select>
+        </div>
+        <div id="bulkBar" class="library-bulk" hidden><span id="selectedCount">۰ مورد انتخاب شده</span><button id="bulkDelete" class="btn btn-danger">حذف انتخاب‌شده‌ها</button></div>
+        <div id="uploadProgress" class="upload-progress" hidden aria-live="polite">
+          <div class="upload-progress-top"><span id="uploadProgressLabel">در حال آپلود…</span><strong id="uploadProgressValue">۰٪</strong></div>
+          <div class="upload-track"><span id="uploadProgressBar"></span></div>
+        </div>
         <div id="itemsList" class="items"><div class="skeleton"></div><div class="skeleton"></div></div>
 
         <div class="lower-grid">
@@ -576,21 +607,53 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     if (n < 1048576) return (n / 1024).toFixed(1) + " کیلوبایت";
     return (n / 1048576).toFixed(1) + " مگابایت";
   }
+  const selectedIds = new Set();
+  function visibleItems() {
+    const q = ($("itemSearch")?.value || "").trim().toLocaleLowerCase();
+    const type = $("itemFilter")?.value || "all";
+    const sort = $("itemSort")?.value || "newest";
+    let rows = localItems.filter(it => {
+      const isText = it.kind === "text";
+      if (type === "text" && !isText || type === "file" && isText) return false;
+      const title = isText ? (it.text_content || "") : (it.file_name || "");
+      return !q || String(title).toLocaleLowerCase().includes(q);
+    });
+    rows.sort((a,b) => {
+      if (sort === "oldest") return new Date(a.created_at)-new Date(b.created_at);
+      if (sort === "name") return String(a.file_name || a.text_content || "").localeCompare(String(b.file_name || b.text_content || ""), "fa");
+      if (sort === "largest") return Number(b.file_size || 0)-Number(a.file_size || 0);
+      return new Date(b.created_at)-new Date(a.created_at);
+    });
+    return rows;
+  }
+  function updateBulkBar() {
+    const n = selectedIds.size;
+    $("bulkBar").hidden = !n;
+    $("selectedCount").textContent = fa.format(n) + " مورد انتخاب شده";
+  }
   function renderItems() {
     $("itemCount").textContent = fa.format(localItems.length) + " مورد";
-    if (!localItems.length) {
-      $("itemsList").innerHTML = '<div class="empty"><span class="empty-icon">✧</span>هنوز چیزی نفرستادی؛ اولین فایل یا متن را همین‌جا ارسال کن.</div>';
-      return;
+    const rows = visibleItems();
+    if (!rows.length) {
+      $("itemsList").innerHTML = localItems.length
+        ? '<div class="empty"><span class="empty-icon">⌕</span>موردی با این جست‌وجو پیدا نشد.</div>'
+        : '<div class="empty"><span class="empty-icon">✧</span>هنوز چیزی نفرستادی؛ اولین فایل یا متن را همین‌جا ارسال کن.</div>';
+      updateBulkBar(); return;
     }
-    $("itemsList").innerHTML = localItems.map((it, i) => {
+    $("itemsList").innerHTML = rows.map((it, i) => {
       const isText = it.kind === "text";
       const title = isText ? String(it.text_content || "").split("\n")[0].slice(0, 100) : (it.file_name || "فایل");
       const meta = isText ? "متن" : formatSize(it.file_size);
       const expires = it.expires_at ? " · حذف " + formatTime(it.expires_at) : " · بدون انقضا";
-      return '<article class="item" style="animation-delay:' + Math.min(i * 35, 280) + 'ms"><div class="item-icon">' + (isText ? glyphs.text : glyphs.file) + '</div><div class="item-info"><strong title="' + escapeHtml(title) + '">' + escapeHtml(title || "بدون عنوان") + '</strong><span>' + meta + ' · ' + formatTime(it.created_at) + expires + '</span></div><div class="item-actions">' +
-        (isText ? '<button class="icon-btn" data-action="copy" data-id="' + it.id + '" title="کپی متن" aria-label="کپی متن">' + glyphs.copy + '</button>' : '<button class="icon-btn" data-action="download" data-id="' + it.id + '" title="دریافت فایل" aria-label="دریافت فایل">' + glyphs.download + '</button>') +
-        '<button class="icon-btn" data-action="delete" data-id="' + it.id + '" title="حذف" aria-label="حذف">' + glyphs.trash + '</button></div></article>';
+      const checked = selectedIds.has(String(it.id));
+      return '<article class="item ' + (checked ? 'selected' : '') + '" style="animation-delay:' + Math.min(i * 25, 220) + 'ms">' +
+        '<input class="item-select" type="checkbox" data-select-id="' + escapeHtml(it.id) + '" aria-label="انتخاب مورد" ' + (checked ? 'checked' : '') + '>' +
+        '<div class="item-icon">' + (isText ? glyphs.text : glyphs.file) + '</div><div class="item-info"><strong title="' + escapeHtml(title) + '">' + escapeHtml(title || "بدون عنوان") + '</strong><span>' + meta + ' · ' + formatTime(it.created_at) + expires + '</span></div><div class="item-actions">' +
+        '<button class="item-preview" data-action="preview" data-id="' + escapeHtml(it.id) + '">پیش‌نمایش</button>' +
+        (isText ? '<button class="icon-btn" data-action="copy" data-id="' + escapeHtml(it.id) + '" title="کپی متن" aria-label="کپی متن">' + glyphs.copy + '</button>' : '<button class="icon-btn" data-action="download" data-id="' + escapeHtml(it.id) + '" title="دریافت فایل" aria-label="دریافت فایل">' + glyphs.download + '</button>') +
+        '<button class="icon-btn" data-action="delete" data-id="' + escapeHtml(it.id) + '" title="حذف" aria-label="حذف">' + glyphs.trash + '</button></div></article>';
     }).join("");
+    updateBulkBar();
   }
   async function loadDevices() {
     if (!device || !session) return;
@@ -663,23 +726,78 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     } catch (e) { toast(e.message || "ارسال متن ناموفق بود."); sound("error"); }
     finally { $("sendText").disabled = false; }
   }
+  function setUploadProgress(label, percent) {
+    $("uploadProgress").hidden = false;
+    $("uploadProgressLabel").textContent = label;
+    $("uploadProgressValue").textContent = fa.format(Math.round(percent)) + "٪";
+    $("uploadProgressBar").style.width = Math.max(0,Math.min(100,percent)) + "%";
+  }
+  function xhrSignedUpload(ticket, file) {
+    return new Promise((resolve,reject) => {
+      const path = String(ticket.path || "").split("/").map(encodeURIComponent).join("/");
+      const url = SUPABASE_URL + "/storage/v1/object/upload/sign/" + encodeURIComponent(BUCKET) + "/" + path + "?token=" + encodeURIComponent(ticket.token);
+      const body = new FormData();
+      body.append("cacheControl","3600");
+      body.append("",file,file.name);
+      const xhr = new XMLHttpRequest();
+      xhr.open("PUT",url,true);
+      xhr.setRequestHeader("apikey",SUPABASE_KEY);
+      xhr.setRequestHeader("cache-control","max-age=3600");
+      xhr.upload.onprogress = e => { if(e.lengthComputable) setUploadProgress(file.name,e.loaded/e.total*100); };
+      xhr.onload = () => {
+        if(xhr.status>=200 && xhr.status<300) resolve();
+        else { let message="آپلود فایل ناموفق بود."; try{message=JSON.parse(xhr.responseText).message||JSON.parse(xhr.responseText).error||message;}catch{} reject(new Error(message)); }
+      };
+      xhr.onerror = () => reject(new Error("ارتباط هنگام آپلود قطع شد."));
+      xhr.onabort = () => reject(new Error("آپلود لغو شد."));
+      xhr.send(body);
+    });
+  }
   async function uploadFile(file) {
-    if (!file) return;
-    if (file.size > 100 * 1024 * 1024) { toast("حجم فایل باید حداکثر ۱۰۰ مگابایت باشد."); return; }
+    if (!file) return false;
+    if (file.size > 100 * 1024 * 1024) { toast("حجم فایل «"+file.name+"» بیشتر از ۱۰۰ مگابایت است."); return false; }
     try {
-      toast("در حال آماده‌سازی آپلود…");
+      setUploadProgress("آماده‌سازی: "+file.name,0);
       const ticket = await rawApi("items/upload-ticket", { file_name: file.name, file_size: file.size, mime_type: file.type || "application/octet-stream", expiry_hours: expiryHours("fileExpiry") });
-      const up = await sb.storage.from(BUCKET).uploadToSignedUrl(ticket.path, ticket.token, file, { contentType: file.type || "application/octet-stream", upsert: false });
-      if (up.error) throw up.error;
+      await xhrSignedUpload(ticket,file);
+      setUploadProgress("ثبت فایل: "+file.name,100);
       await rawApi("items/register-file", { path: ticket.path, file_name: ticket.file_name, file_size: file.size, mime_type: file.type || "application/octet-stream", expires_at: ticket.expires_at });
-      toast("فایل با موفقیت ارسال شد."); sound("success"); await loadItems();
-    } catch (e) { toast(e.message || "آپلود فایل ناموفق بود."); sound("error"); }
+      toast("«"+file.name+"» ارسال شد."); sound("success"); return true;
+    } catch (e) { toast(e.message || "آپلود فایل ناموفق بود."); sound("error"); return false; }
+  }
+  async function uploadFiles(files) {
+    const queue = Array.from(files || []);
+    if (!queue.length) return;
+    let done=0, failed=0;
+    for (const file of queue) {
+      const ok=await uploadFile(file);
+      if(ok) done++; else failed++;
+    }
+    await loadItems();
+    if(queue.length>1) toast(fa.format(done)+" فایل ارسال شد"+(failed?" · "+fa.format(failed)+" ناموفق":""));
+    setTimeout(()=>{$("uploadProgress").hidden=true;$("uploadProgressBar").style.width="0%"},1800);
+  }
+  async function showPreview(item) {
+    if(item.kind==="text"){
+      $("modalHost").innerHTML='<div class="modal-backdrop"><section class="modal"><h3>'+escapeHtml((item.text_content||"متن").split("\n")[0].slice(0,90))+'</h3><pre class="preview-text">'+escapeHtml(item.text_content||"")+'</pre><div class="modal-actions" style="margin-top:14px"><button id="previewClose" class="btn btn-primary">بستن</button></div></section></div>';
+      $("previewClose").onclick=()=>$("modalHost").innerHTML=""; return;
+    }
+    const result=await rawApi("items/download-ticket",{target_id:item.id});
+    const url=result.url, mime=String(item.mime_type||"").toLowerCase(), name=String(item.file_name||"فایل");
+    let content='<p>پیش‌نمایش مستقیم برای این نوع فایل در دسترس نیست. می‌توانی آن را دریافت کنی.</p>';
+    if(mime.startsWith("image/")) content='<img class="preview-image" src="'+escapeHtml(url)+'" alt="'+escapeHtml(name)+'">';
+    else if(mime.startsWith("video/")) content='<video class="preview-media" controls playsinline src="'+escapeHtml(url)+'"></video>';
+    else if(mime.startsWith("audio/")) content='<audio class="preview-media" controls src="'+escapeHtml(url)+'"></audio>';
+    else if(mime==="application/pdf" || /\.pdf$/i.test(name)) content='<iframe class="preview-frame" src="'+escapeHtml(url)+'" title="پیش‌نمایش PDF"></iframe>';
+    $("modalHost").innerHTML='<div class="modal-backdrop"><section class="modal" style="width:min(760px,100%)"><h3>'+escapeHtml(name)+'</h3>'+content+'<div class="modal-actions" style="margin-top:14px"><a class="btn btn-soft" href="'+escapeHtml(url)+'" download="'+escapeHtml(name)+'" rel="noopener">دریافت فایل</a><button id="previewClose" class="btn btn-primary">بستن</button></div></section></div>';
+    $("previewClose").onclick=()=>$("modalHost").innerHTML="";
   }
   async function itemAction(action, id) {
-    const item = localItems.find(x => x.id === id);
+    const item = localItems.find(x => String(x.id) === String(id));
     if (!item) return;
     try {
-      if (action === "copy") {
+      if(action==="preview"){await showPreview(item);}
+      else if (action === "copy") {
         await navigator.clipboard.writeText(item.text_content || "");
         toast("متن کپی شد."); sound("success");
       } else if (action === "download") {
@@ -690,9 +808,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
         const yes = await askConfirm("حذف این مورد؟", "این فایل یا متن برای همیشه از فضای QuickDrop پاک می‌شود.");
         if (!yes) return;
         await rawApi("items/delete", { target_id: id });
+        selectedIds.delete(String(id));
         toast("مورد حذف شد."); sound("tap"); await loadItems();
       }
     } catch (e) { toast(e.message || "عملیات ناموفق بود."); sound("error"); }
+  }
+  async function deleteSelected() {
+    const ids=Array.from(selectedIds);
+    if(!ids.length)return;
+    const yes=await askConfirm("حذف "+fa.format(ids.length)+" مورد؟","موارد انتخاب‌شده برای همیشه از فضای QuickDrop پاک می‌شوند.");
+    if(!yes)return;
+    let removed=0;
+    for(const id of ids){
+      try{await rawApi("items/delete",{target_id:id});removed++;}catch(e){toast("بعضی موارد حذف نشدند: "+(e.message||"خطا"));}
+    }
+    selectedIds.clear(); await loadItems(); toast(fa.format(removed)+" مورد حذف شد."); sound(removed?"success":"error");
   }
   async function installApp() {
     if (installPrompt) {
@@ -731,11 +861,18 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   $("sendText").addEventListener("click", sendText);
   $("textInput").addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") sendText(); });
   $("chooseFile").addEventListener("click", () => $("fileInput").click());
-  $("fileInput").addEventListener("change", e => { const f = e.target.files[0]; if (f) uploadFile(f); e.target.value = ""; });
+  $("fileInput").addEventListener("change", e => { const files = e.target.files; if (files?.length) uploadFiles(files); e.target.value = ""; });
   ["dragenter","dragover"].forEach(ev => $("dropZone").addEventListener(ev, e => { e.preventDefault(); $("dropZone").classList.add("dragging"); }));
   ["dragleave","drop"].forEach(ev => $("dropZone").addEventListener(ev, e => { e.preventDefault(); $("dropZone").classList.remove("dragging"); }));
-  $("dropZone").addEventListener("drop", e => { const f = e.dataTransfer.files[0]; if (f) uploadFile(f); });
+  $("dropZone").addEventListener("drop", e => { const files = e.dataTransfer.files; if (files?.length) uploadFiles(files); });
   $("itemsList").addEventListener("click", e => { const b = e.target.closest("button[data-action]"); if (b) itemAction(b.dataset.action, b.dataset.id); });
+  $("itemsList").addEventListener("change", e => {
+    const box=e.target.closest("input[data-select-id]"); if(!box)return;
+    const id=String(box.dataset.selectId); if(box.checked)selectedIds.add(id);else selectedIds.delete(id);
+    box.closest(".item")?.classList.toggle("selected",box.checked); updateBulkBar();
+  });
+  ["itemSearch","itemFilter","itemSort"].forEach(id => $(id).addEventListener(id==="itemSearch"?"input":"change",renderItems));
+  $("bulkDelete").addEventListener("click",deleteSelected);
   document.querySelectorAll(".nav button").forEach(b => b.addEventListener("click", () => setPage(b.dataset.page)));
   document.querySelectorAll("[data-go]").forEach(b => b.addEventListener("click", () => setPage(b.dataset.go)));
   $("pendingDevices").addEventListener("click", e => { const b = e.target.closest("button[data-device-action]"); if (b) deviceAction(b.dataset.deviceAction, b.dataset.id); });
