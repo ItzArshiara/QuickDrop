@@ -128,17 +128,33 @@ Deno.serve(async (req: Request) => {
     if (current.status === "approved") await admin.from("quickdrop_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", deviceId);
     return json({ status: current.status, primary: current.is_primary });
   }
-  if (action === "device/email-approval/request") {
-    if (current.status !== "pending") return fail("Only a pending device needs email approval.", 409);
+  if (action === "device/qr/approve") {
+    if (current.status !== "approved") return fail("Only an already trusted device can approve another device.", 403);
+    if (!validUuid(body.approval_id)) return fail("Invalid pairing request.");
+    const token = String(body.token ?? "");
+    if (token.length < 32 || token.length > 160) return fail("Invalid pairing token.", 403);
+    const { data: challenge } = await admin.from("quickdrop_email_approvals").select("id,device_id,token_hash,expires_at,used_at").eq("id", body.approval_id).eq("user_id", user.id).maybeSingle();
+    if (!challenge || challenge.used_at || challenge.token_hash !== await sha256(token)) return fail("This QR code is invalid or already used.", 403);
+    if (new Date(challenge.expires_at).getTime() < Date.now()) return fail("This QR code has expired. Refresh the waiting device.", 410);
+    const { data: approved, error: approvalError } = await admin.from("quickdrop_devices").update({ status: "approved", approved_at: new Date().toISOString(), approval_nonce: null, nonce_expires_at: null }).eq("id", challenge.device_id).eq("user_id", user.id).eq("status", "pending").select("id").maybeSingle();
+    if (approvalError || !approved) return fail("This device is no longer waiting for approval.", 409);
+    await admin.from("quickdrop_email_approvals").update({ used_at: new Date().toISOString() }).eq("id", challenge.id).is("used_at", null);
+    await logActivity(admin, user.id, deviceId, "device_approved_by_qr", null, { target_device_id: challenge.device_id });
+    return json({ approved: true, device_id: challenge.device_id });
+  }
+
+  if (action === "device/qr/request" || action === "device/email-approval/request") {
+    if (current.status !== "pending") return fail("Only a pending device needs approval.", 409);
     const tokenBytes = crypto.getRandomValues(new Uint8Array(48));
     const token = b64url(tokenBytes);
+    const ttl = action === "device/qr/request" ? 5 : 15;
     const { data, error } = await admin.from("quickdrop_email_approvals").insert({
       user_id: user.id, device_id: deviceId, token_hash: await sha256(token),
-      expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
+      expires_at: new Date(Date.now() + ttl * 60 * 1000).toISOString()
     }).select("id").single();
-    if (error || !data?.id) return fail("Could not prepare the email approval link.", 500);
-    await logActivity(admin, user.id, deviceId, "device_approval_email_requested", null, {});
-    return json({ approval_id: data.id, token, expires_in: 900 });
+    if (error || !data?.id) return fail("Could not prepare the approval request.", 500);
+    await logActivity(admin, user.id, deviceId, action === "device/qr/request" ? "device_qr_approval_requested" : "device_approval_email_requested", null, {});
+    return json({ approval_id: data.id, token, expires_in: ttl * 60 });
   }
 
   if (current.status !== "approved") return fail(current.status === "pending" ? "Waiting for email approval." : "This device has been denied or revoked.", 403);
