@@ -594,6 +594,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     try {
       const result = await rawApi("items/list");
       localItems = result.items || [];
+      const availableIds = new Set(localItems.map(it => String(it.id)));
+      selectedIds.forEach(id => { if (!availableIds.has(id)) selectedIds.delete(id); });
       renderItems();
     } catch (e) { $("itemsList").innerHTML = '<div class="empty">بارگذاری انجام نشد: ' + escapeHtml(e.message) + '</div>'; }
   }
@@ -742,6 +744,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       const xhr = new XMLHttpRequest();
       xhr.open("PUT",url,true);
       xhr.setRequestHeader("apikey",SUPABASE_KEY);
+      xhr.setRequestHeader("Authorization","Bearer "+session.access_token);
+      xhr.setRequestHeader("x-upsert","false");
       xhr.setRequestHeader("cache-control","max-age=3600");
       xhr.upload.onprogress = e => { if(e.lengthComputable) setUploadProgress(file.name,e.loaded/e.total*100); };
       xhr.onload = () => {
