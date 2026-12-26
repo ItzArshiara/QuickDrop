@@ -101,7 +101,7 @@ Deno.serve(async (req: Request) => {
     const { data: existing } = await admin.from("quickdrop_devices").select("id,status,token_hash").eq("id", deviceId).eq("user_id", user.id).maybeSingle();
     if (existing) {
       if (existing.token_hash !== await sha256(token)) return fail("This device registration no longer matches.", 403);
-      return json({ status: existing.status });
+      return json({ status: existing.status, primary: !!(await admin.from("quickdrop_devices").select("is_primary").eq("id", deviceId).eq("user_id", user.id).maybeSingle()).data?.is_primary });
     }
     const { count, error: countError } = await admin.from("quickdrop_devices").select("id", { count: "exact", head: true }).eq("user_id", user.id).eq("status", "approved");
     if (countError) return fail("Could not check trusted devices.", 500);
@@ -198,6 +198,15 @@ Deno.serve(async (req: Request) => {
     const { data, error } = await query.order("created_at", { ascending: false }).limit(500);
     if (error) return fail("Could not load transfers.", 500);
     return json({ items: data ?? [] });
+  }
+  if (action === "items/move") {
+    if (!validUuid(targetId)) return fail("Invalid item.");
+    let folderPath = "";
+    try { folderPath = safeFolderPath(body.folder_path); } catch { return fail("Invalid folder."); }
+    const { data, error } = await admin.from("items").update({ folder_path: folderPath }).eq("id", targetId).eq("user_id", user.id).is("deleted_at", null).select("id").maybeSingle();
+    if (error || !data) return fail("Could not move this item.", 404);
+    await logActivity(admin, user.id, deviceId, "item_moved", targetId, { folder_path: folderPath });
+    return json({ moved: true });
   }
   if (action === "items/list-trash") {
     const { data, error } = await admin.from("items").select("id,kind,text_content,file_path,file_name,mime_type,file_size,folder_path,created_at,expires_at,deleted_at,purge_at").eq("user_id", user.id).not("deleted_at", "is", null).order("deleted_at", { ascending: false }).limit(200);
@@ -332,6 +341,11 @@ Deno.serve(async (req: Request) => {
     if (error || !data) return fail("Could not create a share link.", 500);
     await logActivity(admin, user.id, deviceId, "share_created", targetId, { share_id: data.id, expires_at: data.expires_at });
     return json({ share_id: data.id, token, expires_at: data.expires_at });
+  }
+  if (action === "shares/list") {
+    const { data, error } = await admin.from("quickdrop_shares").select("id,item_id,expires_at,revoked_at,created_at,access_count,items(file_name,kind)").eq("user_id", user.id).order("created_at", { ascending: false }).limit(100);
+    if (error) return fail("Could not load share links.", 500);
+    return json({ shares: data ?? [] });
   }
   if (action === "shares/revoke") {
     if (!validUuid(targetId)) return fail("Invalid share.");
