@@ -814,6 +814,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
         chunkSize: 6 * 1024 * 1024,
         headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + session.access_token, "x-signature": ticket.token },
         metadata: { bucketName: BUCKET, objectName: ticket.path, contentType: file.type || "application/octet-stream", cacheControl: "3600" },
+        fingerprint: () => Promise.resolve("quickdrop:" + ticket.path + ":" + file.size + ":" + file.lastModified),
         storeFingerprintForResuming: true,
         removeFingerprintOnSuccess: true,
         onError: error => { if (uploadPaused || uploadCancelled) return; if (!settled) { settled = true; reject(error); } },
@@ -944,13 +945,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   async function deleteSelected() {
     const ids=Array.from(selectedIds);
     if(!ids.length)return;
-    const yes=await askConfirm("حذف "+fa.format(ids.length)+" مورد؟","موارد انتخاب‌شده برای همیشه از فضای QuickDrop پاک می‌شوند.");
+    const yes=await askConfirm("انتقال "+fa.format(ids.length)+" مورد به سطل زباله؟","موارد انتخاب‌شده تا ۳۰ روز قابل بازیابی هستند.");
     if(!yes)return;
     let removed=0;
     for(const id of ids){
       try{await rawApi("items/delete",{target_id:id});removed++;}catch(e){toast("بعضی موارد حذف نشدند: "+(e.message||"خطا"));}
     }
-    selectedIds.clear(); await loadItems(); toast(fa.format(removed)+" مورد حذف شد."); sound(removed?"success":"error");
+    selectedIds.clear(); await loadItems(); toast(fa.format(removed)+" مورد به سطل زباله منتقل شد."); sound(removed?"success":"error");
   }
   async function createShare(item) {
     const hoursText = window.prompt("اعتبار لینک چند ساعت باشد؟ (۱، ۲۴ یا ۱۶۸)", "24");
@@ -997,7 +998,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       }).join("") : '<div class="empty">سطل زباله خالی است.</div>';
     } catch (e) { $("trashList").innerHTML = '<div class="empty">بارگذاری سطل زباله ناموفق بود: ' + escapeHtml(e.message) + '</div>'; }
   }
-  const activityNames = { text_sent: "متن ارسال شد", file_uploaded: "فایل آپلود شد", item_trashed: "مورد به سطل زباله منتقل شد", item_restored: "مورد بازیابی شد", item_deleted_permanently: "مورد برای همیشه حذف شد", device_approved_by_email: "دستگاه با ایمیل تأیید شد", device_revoked: "دسترسی دستگاه لغو شد", device_renamed: "نام دستگاه تغییر کرد", folder_created: "پوشه ساخته شد", item_moved: "مورد جابه‌جا شد", share_created: "لینک اشتراک‌گذاری ساخته شد" };
+  const activityNames = { text_sent: "متن ارسال شد", file_uploaded: "فایل آپلود شد", file_accessed: "فایل دریافت یا پیش‌نمایش شد", item_trashed: "مورد به سطل زباله منتقل شد", item_restored: "مورد بازیابی شد", item_deleted_permanently: "مورد برای همیشه حذف شد", device_registered: "اولین دستگاه ثبت شد", device_requested: "درخواست دستگاه جدید ثبت شد", device_approval_email_requested: "لینک تأیید ایمیل ارسال شد", device_approved_by_email: "دستگاه با ایمیل تأیید شد", device_revoked: "دسترسی دستگاه لغو شد", device_renamed: "نام دستگاه تغییر کرد", folder_created: "پوشه ساخته شد", item_moved: "مورد جابه‌جا شد", share_created: "لینک اشتراک‌گذاری ساخته شد", share_accessed: "لینک اشتراک‌گذاری باز شد" };
   async function loadActivity() {
     if (!device || !session) return;
     try {
@@ -1007,10 +1008,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       const shares = shareResult.shares || [];
       $("shareList").innerHTML = shares.length ? shares.map(row => '<div class="device-row"><div class="device-glyph">↗</div><div class="device-data"><strong>' + escapeHtml(row.items?.file_name || (row.items?.kind === "text" ? "متن" : "مورد اشتراکی")) + '</strong><span>' + (row.revoked_at ? 'لغوشده' : 'اعتبار تا ' + formatTime(row.expires_at)) + ' · بازدید ' + fa.format(row.access_count || 0) + '</span></div>' + (!row.revoked_at && new Date(row.expires_at).getTime() > Date.now() ? '<button class="btn btn-danger" data-share-revoke="' + row.id + '">لغو لینک</button>' : '<span class="device-status pending">غیرفعال</span>') + '</div>').join("") : '<div class="empty">هنوز لینک اشتراک‌گذاری نساخته‌ای.</div>';
       const newest = rows[0]?.id || "";
-      if (notificationsPrimed && newest) {
+      if (notificationsPrimed && newest && "Notification" in window && Notification.permission === "granted") {
         const last = localStorage.getItem("qd-last-activity") || "";
-        const fresh = rows.filter(row => row.id !== last && row.device_id && row.device_id !== device.id);
-        if (Notification.permission === "granted" && fresh.length) {
+        const lastIndex = rows.findIndex(row => row.id === last);
+        const fresh = lastIndex > 0 ? rows.slice(0, lastIndex).filter(row => row.device_id && row.device_id !== device.id) : [];
+        if (fresh.length) {
           const row = fresh[0]; new Notification("فعالیت جدید در QuickDrop", { body: activityNames[row.action] || "یک تغییر جدید در فضای تو انجام شد.", icon: "./icon.svg" });
         }
       }
@@ -1037,7 +1039,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       await secureDelete("device"); device = null;
       const state = await signInDevice();
       device = await secureGet("device");
-      if (state.status === "approved") enterWorkspace(); else { waitingMode(false); startWaitingPoll(); }
+      if (state.status === "approved") enterWorkspace(); else { waitingMode(false); startWaitingPoll(); requestEmailApproval(false); }
     } catch (e) { toast(e.message); }
   }
   async function logout() {
@@ -1115,7 +1117,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   $("modalHost").addEventListener("click", e => { if (e.target.classList.contains("modal-backdrop")) $("modalHost").innerHTML = ""; });
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; });
   window.addEventListener("appinstalled", () => { toast("QuickDrop نصب شد ✦"); installPrompt = null; });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && session && device && !$("workspace").classList.contains("hidden")) { loadItems(); loadDevices(); } });
+  document.addEventListener("visibilitychange", () => { if (!document.hidden && session && device && !$("workspace").classList.contains("hidden")) { loadItems(); loadDevices(); loadActivity(); } });
   if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
 
   (async () => {
