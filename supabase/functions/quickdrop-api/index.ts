@@ -45,6 +45,14 @@ function safeName(name: unknown) {
   const value = String(name ?? "file").replace(/[\\/:*?"<>|]/g, "_").replace(/[\u0000-\u001f]/g, "").trim();
   return (value || "file").slice(0, 180);
 }
+function safeFolderPath(value: unknown) {
+  const parts = String(value ?? "").split("/").map((part) => part.trim()).filter(Boolean);
+  if (parts.length > 8 || parts.some((part) => part === "." || part === ".." || part.length > 80)) throw new Error("Invalid folder path");
+  return parts.join("/");
+}
+async function logActivity(admin: ReturnType<typeof createClient>, userId: string, deviceId: string, action: string, itemId: string | null = null, metadata: Record<string, unknown> = {}) {
+  await admin.from("quickdrop_activity").insert({ user_id: userId, device_id: deviceId || null, action, item_id: itemId, metadata });
+}
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -69,6 +77,20 @@ Deno.serve(async (req: Request) => {
   const action = String(body.action ?? "");
   const deviceId = req.headers.get("x-qd-device-id") ?? "";
   const deviceToken = req.headers.get("x-qd-device-token") ?? "";
+
+  if (action === "device/email-approval/confirm") {
+    if (!validUuid(body.approval_id)) return fail("Invalid email approval request.");
+    const token = String(body.token ?? "");
+    if (token.length < 32 || token.length > 160) return fail("Invalid approval token.", 403);
+    const { data: challenge } = await admin.from("quickdrop_email_approvals").select("id,device_id,token_hash,expires_at,used_at").eq("id", body.approval_id).eq("user_id", user.id).maybeSingle();
+    if (!challenge || challenge.used_at || challenge.token_hash !== await sha256(token)) return fail("This approval link is invalid or already used.", 403);
+    if (new Date(challenge.expires_at).getTime() < Date.now()) return fail("This approval link has expired. Request a new one.", 410);
+    const { data: approved, error: approvalError } = await admin.from("quickdrop_devices").update({ status: "approved", approved_at: new Date().toISOString(), approval_nonce: null, nonce_expires_at: null }).eq("id", challenge.device_id).eq("user_id", user.id).eq("status", "pending").select("id").maybeSingle();
+    if (approvalError || !approved) return fail("This device is no longer waiting for approval.", 409);
+    await admin.from("quickdrop_email_approvals").update({ used_at: new Date().toISOString() }).eq("id", challenge.id).is("used_at", null);
+    await logActivity(admin, user.id, challenge.device_id, "device_approved_by_email", null, {});
+    return json({ approved: true, device_id: challenge.device_id });
+  }
 
   if (action === "device/register") {
     if (!validUuid(body.device_id) || body.device_id !== deviceId) return fail("Invalid device identity");
@@ -105,16 +127,29 @@ Deno.serve(async (req: Request) => {
     if (current.status === "approved") await admin.from("quickdrop_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", deviceId);
     return json({ status: current.status, primary: current.is_primary });
   }
-  if (current.status !== "approved") return fail(current.status === "pending" ? "Waiting for approval on your trusted device." : "This device has been denied or revoked.", 403);
+  if (action === "device/email-approval/request") {
+    if (current.status !== "pending") return fail("Only a pending device needs email approval.", 409);
+    const tokenBytes = crypto.getRandomValues(new Uint8Array(48));
+    const token = b64url(tokenBytes);
+    const { data, error } = await admin.from("quickdrop_email_approvals").insert({
+      user_id: user.id, device_id: deviceId, token_hash: await sha256(token),
+      expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
+    }).select("id").single();
+    if (error || !data?.id) return fail("Could not prepare the email approval link.", 500);
+    return json({ approval_id: data.id, token, expires_in: 900 });
+  }
+
+  if (current.status !== "approved") return fail(current.status === "pending" ? "Waiting for email approval." : "This device has been denied or revoked.", 403);
 
   const targetId = String(body.target_id ?? "");
   if (action === "devices/list") {
     await admin.from("quickdrop_devices").update({ last_seen_at: new Date().toISOString() }).eq("id", deviceId);
-    const { data, error } = await admin.from("quickdrop_devices").select("id,label,platform,status,is_primary,created_at,approved_at,last_seen_at,approval_nonce,nonce_expires_at").eq("user_id", user.id).neq("status", "revoked").order("created_at", { ascending: false });
+    const { data, error } = await admin.from("quickdrop_devices").select("id,label,platform,status,is_primary,created_at,approved_at,last_seen_at").eq("user_id", user.id).order("created_at", { ascending: false });
     if (error) return fail("Could not load devices.", 500);
     return json({ devices: data ?? [], current_device_id: deviceId });
   }
   if (action === "devices/approve") {
+    return fail("Device approvals are now sent to your owner's email address.", 410);
     if (!current.is_primary) return fail("Only the primary device can approve new devices.", 403);
     if (!validUuid(targetId)) return fail("Invalid device request");
     const { data: target } = await admin.from("quickdrop_devices").select("*").eq("id", targetId).eq("user_id", user.id).maybeSingle();
@@ -132,6 +167,7 @@ Deno.serve(async (req: Request) => {
     return json({ approved: true });
   }
   if (action === "devices/deny") {
+    return fail("Device approvals are now handled through email.", 410);
     if (!current.is_primary) return fail("Only the primary device can deny requests.", 403);
     if (!validUuid(targetId)) return fail("Invalid device request");
     const { error } = await admin.from("quickdrop_devices").update({ status: "revoked", approval_nonce: null, nonce_expires_at: null }).eq("id", targetId).eq("user_id", user.id).eq("status", "pending");
@@ -139,27 +175,73 @@ Deno.serve(async (req: Request) => {
     return json({ denied: true });
   }
   if (action === "devices/revoke") {
-    if (!current.is_primary) return fail("Only the primary device can revoke devices.", 403);
-    if (!validUuid(targetId) || targetId === deviceId) return fail("You cannot remove this active device.");
-    const { data: target } = await admin.from("quickdrop_devices").select("id,is_primary,status").eq("id", targetId).eq("user_id", user.id).maybeSingle();
-    if (!target || target.status !== "approved" || target.is_primary) return fail("The primary device cannot be removed here.", 403);
+    if (!validUuid(targetId) || targetId === deviceId) return fail("برای لغو دسترسی این دستگاه، از دستگاه دیگری استفاده کن.");
+    const { data: target } = await admin.from("quickdrop_devices").select("id,status").eq("id", targetId).eq("user_id", user.id).maybeSingle();
+    if (!target || target.status !== "approved") return fail("This device is not currently trusted.", 404);
     const { error } = await admin.from("quickdrop_devices").update({ status: "revoked", token_hash: "revoked", approval_nonce: null, nonce_expires_at: null }).eq("id", targetId);
-    if (error) return fail("Could not remove this device.", 500);
+    if (error) return fail("Could not revoke this device.", 500);
+    await logActivity(admin, user.id, deviceId, "device_revoked", null, { target_device_id: targetId });
     return json({ revoked: true });
+  }
+  if (action === "devices/rename") {
+    const label = String(body.label ?? "").trim().slice(0, 80);
+    if (!label) return fail("Device name cannot be empty.");
+    const { error } = await admin.from("quickdrop_devices").update({ label }).eq("id", deviceId).eq("user_id", user.id).eq("status", "approved");
+    if (error) return fail("Could not rename this device.", 500);
+    await logActivity(admin, user.id, deviceId, "device_renamed", null, { label });
+    return json({ renamed: true });
   }
 
   if (action === "items/list") {
-    const { data, error } = await admin.from("items").select("id,kind,text_content,file_path,file_name,mime_type,file_size,created_at,expires_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(100);
+    let query = admin.from("items").select("id,kind,text_content,file_path,file_name,mime_type,file_size,folder_path,content_hash,created_at,expires_at,deleted_at").eq("user_id", user.id).is("deleted_at", null);
+    if (typeof body.folder_path === "string" && body.folder_path) query = query.eq("folder_path", safeFolderPath(body.folder_path));
+    const { data, error } = await query.order("created_at", { ascending: false }).limit(500);
     if (error) return fail("Could not load transfers.", 500);
     return json({ items: data ?? [] });
+  }
+  if (action === "items/list-trash") {
+    const { data, error } = await admin.from("items").select("id,kind,text_content,file_path,file_name,mime_type,file_size,folder_path,created_at,expires_at,deleted_at,purge_at").eq("user_id", user.id).not("deleted_at", "is", null).order("deleted_at", { ascending: false }).limit(200);
+    if (error) return fail("Could not load the trash.", 500);
+    return json({ items: data ?? [] });
+  }
+  if (action === "folders/list") {
+    const { data, error } = await admin.from("quickdrop_folders").select("id,name,parent_path,path,created_at").eq("user_id", user.id).order("path");
+    if (error) return fail("Could not load folders.", 500);
+    return json({ folders: data ?? [] });
+  }
+  if (action === "folders/create") {
+    const name = String(body.name ?? "").trim().replace(/[\\/]/g, "").slice(0, 80);
+    let parent = "";
+    try { parent = safeFolderPath(body.parent_path); } catch { return fail("Invalid parent folder."); }
+    if (!name) return fail("Folder name cannot be empty.");
+    const path = parent ? parent + "/" + name : name;
+    const { data, error } = await admin.from("quickdrop_folders").insert({ user_id: user.id, name, parent_path: parent, path }).select("id,name,parent_path,path").single();
+    if (error) return fail(error.code === "23505" ? "A folder with this name already exists here." : "Could not create folder.", error.code === "23505" ? 409 : 500);
+    await logActivity(admin, user.id, deviceId, "folder_created", null, { path });
+    return json({ folder: data });
+  }
+  if (action === "activity/list") {
+    const { data, error } = await admin.from("quickdrop_activity").select("id,device_id,action,item_id,metadata,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(150);
+    if (error) return fail("Could not load activity history.", 500);
+    return json({ activity: data ?? [] });
+  }
+  if (action === "items/check-duplicate") {
+    const hash = String(body.content_hash ?? "");
+    if (!/^[a-f0-9]{64}$/i.test(hash)) return fail("Invalid file fingerprint.");
+    const { data, error } = await admin.from("items").select("id,file_name,file_size,created_at,folder_path").eq("user_id", user.id).eq("content_hash", hash).is("deleted_at", null).limit(1).maybeSingle();
+    if (error) return fail("Could not check for duplicate files.", 500);
+    return json({ duplicate: !!data, item: data ?? null });
   }
   if (action === "items/add-text") {
     const text = String(body.text ?? "");
     if (!text.trim() || text.length > 200000) return fail("Text is empty or too large.");
     let expiresAt: string | null;
     try { expiresAt = expiry(body.expiry_hours); } catch { return fail("Invalid expiry option."); }
-    const { data, error } = await admin.from("items").insert({ user_id: user.id, kind: "text", text_content: text, expires_at: expiresAt }).select("id").single();
+    let folderPath = "";
+    try { folderPath = safeFolderPath(body.folder_path); } catch { return fail("Invalid folder."); }
+    const { data, error } = await admin.from("items").insert({ user_id: user.id, kind: "text", text_content: text, folder_path: folderPath, expires_at: expiresAt }).select("id").single();
     if (error) return fail("Could not save this text.", 500);
+    await logActivity(admin, user.id, deviceId, "text_sent", data.id, { length: text.length, folder_path: folderPath });
     return json({ id: data.id });
   }
   if (action === "items/upload-ticket") {
@@ -178,15 +260,22 @@ Deno.serve(async (req: Request) => {
     if (!path.startsWith(user.id + "/")) return fail("Invalid file path.", 403);
     const size = Number(body.file_size ?? 0);
     if (!Number.isFinite(size) || size <= 0 || size > MAX_FILE_SIZE) return fail("Invalid file size.");
+    let folderPath = "";
+    try { folderPath = safeFolderPath(body.folder_path); } catch { return fail("Invalid folder."); }
+    const contentHash = String(body.content_hash ?? "");
+    if (contentHash && !/^[a-f0-9]{64}$/i.test(contentHash)) return fail("Invalid file fingerprint.");
     const { error } = await admin.from("items").insert({
       user_id: user.id, kind: "file", file_path: path, file_name: safeName(body.file_name),
       mime_type: String(body.mime_type ?? "application/octet-stream").slice(0, 120), file_size: size,
+      folder_path: folderPath, content_hash: contentHash || null,
       expires_at: body.expires_at === null ? null : new Date(String(body.expires_at)).toISOString()
     });
     if (error) {
       await admin.storage.from(BUCKET).remove([path]);
       return fail("Could not save the file information.", 500);
     }
+    const { data: inserted } = await admin.from("items").select("id").eq("user_id", user.id).eq("file_path", path).maybeSingle();
+    if (inserted?.id) await logActivity(admin, user.id, deviceId, "file_uploaded", inserted.id, { file_name: safeName(body.file_name), file_size: size, folder_path: folderPath });
     return json({ saved: true });
   }
   if (action === "items/download-ticket") {
@@ -199,15 +288,56 @@ Deno.serve(async (req: Request) => {
   }
   if (action === "items/delete") {
     if (!validUuid(targetId)) return fail("Invalid item");
-    const { data: item } = await admin.from("items").select("id,file_path").eq("id", targetId).eq("user_id", user.id).maybeSingle();
+    const { data: item } = await admin.from("items").select("id,file_path").eq("id", targetId).eq("user_id", user.id).is("deleted_at", null).maybeSingle();
     if (!item) return fail("Item not found.", 404);
+    const now = new Date().toISOString();
+    const { error } = await admin.from("items").update({ deleted_at: now, purge_at: new Date(Date.now() + 30 * 86400000).toISOString() }).eq("id", targetId).eq("user_id", user.id);
+    if (error) return fail("Could not move the item to trash.", 500);
+    await admin.from("quickdrop_shares").update({ revoked_at: now }).eq("item_id", targetId).is("revoked_at", null);
+    await logActivity(admin, user.id, deviceId, "item_trashed", targetId, {});
+    return json({ deleted: true, moved_to_trash: true });
+  }
+  if (action === "items/restore") {
+    if (!validUuid(targetId)) return fail("Invalid item.");
+    const { data, error } = await admin.from("items").update({ deleted_at: null, purge_at: null }).eq("id", targetId).eq("user_id", user.id).not("deleted_at", "is", null).select("id").maybeSingle();
+    if (error || !data) return fail("Could not restore this item.", 404);
+    await logActivity(admin, user.id, deviceId, "item_restored", targetId, {});
+    return json({ restored: true });
+  }
+  if (action === "items/delete-permanent") {
+    if (!validUuid(targetId)) return fail("Invalid item.");
+    const { data: item } = await admin.from("items").select("id,file_path").eq("id", targetId).eq("user_id", user.id).not("deleted_at", "is", null).maybeSingle();
+    if (!item) return fail("Item not found in trash.", 404);
     if (item.file_path) {
       const { error: storageError } = await admin.storage.from(BUCKET).remove([item.file_path]);
-      if (storageError) return fail("Could not delete the file.", 500);
+      if (storageError) return fail("Could not permanently delete the file.", 500);
     }
+    await admin.from("quickdrop_shares").delete().eq("item_id", targetId);
     const { error } = await admin.from("items").delete().eq("id", targetId).eq("user_id", user.id);
-    if (error) return fail("Could not delete the item.", 500);
-    return json({ deleted: true });
+    if (error) return fail("Could not permanently delete the item.", 500);
+    await logActivity(admin, user.id, deviceId, "item_deleted_permanently", targetId, {});
+    return json({ permanently_deleted: true });
+  }
+  if (action === "shares/create") {
+    if (!validUuid(targetId)) return fail("Invalid item.");
+    const { data: item } = await admin.from("items").select("id,deleted_at").eq("id", targetId).eq("user_id", user.id).is("deleted_at", null).maybeSingle();
+    if (!item) return fail("Item not found.", 404);
+    const hours = Number(body.expiry_hours ?? 24);
+    if (![1,24,168].includes(hours)) return fail("Invalid share expiration.");
+    const token = b64url(crypto.getRandomValues(new Uint8Array(48)));
+    const { data, error } = await admin.from("quickdrop_shares").insert({
+      user_id: user.id, item_id: targetId, token_hash: await sha256(token),
+      expires_at: new Date(Date.now() + hours * 3600000).toISOString()
+    }).select("id,expires_at").single();
+    if (error || !data) return fail("Could not create a share link.", 500);
+    await logActivity(admin, user.id, deviceId, "share_created", targetId, { share_id: data.id, expires_at: data.expires_at });
+    return json({ share_id: data.id, token, expires_at: data.expires_at });
+  }
+  if (action === "shares/revoke") {
+    if (!validUuid(targetId)) return fail("Invalid share.");
+    const { error } = await admin.from("quickdrop_shares").update({ revoked_at: new Date().toISOString() }).eq("id", targetId).eq("user_id", user.id).is("revoked_at", null);
+    if (error) return fail("Could not revoke this share.", 500);
+    return json({ revoked: true });
   }
 
   return fail("Unknown action.", 404);
