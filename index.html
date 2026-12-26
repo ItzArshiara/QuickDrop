@@ -205,6 +205,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .wait-icon svg{width:34px;height:34px;animation:glow 2.4s infinite}
 .waiting-card h2{font-size:20px;margin:0 0 9px;font-weight:900}
 .waiting-card p{font-size:11px;color:var(--muted);line-height:2.1;margin:0 0 19px}
+.pair-box{display:block;text-align:center;margin:18px 0;padding:16px;border:1px solid var(--line);border-radius:18px;background:rgba(255,255,255,.035)}.pair-box p{font-size:11px;color:var(--muted);max-width:290px;margin:6px auto 12px}.pair-qr{width:148px;height:148px;padding:8px;margin:0 auto 8px;background:#fff;border-radius:12px;display:grid;place-items:center}.pair-qr img,.pair-qr canvas{max-width:132px!important;max-height:132px!important}.pair-box small{font-size:10px;color:var(--muted)}
 .wait-steps{display:grid;gap:8px;text-align:right;margin:21px 0}
 .wait-step{display:flex;gap:10px;align-items:center;padding:11px 13px;border:1px solid var(--line);border-radius:12px;background:rgba(255,255,255,.025);font-size:10px;color:#c0cde2}
 .wait-step b{width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:rgba(132,175,255,.13);color:#a7c7ff;font-size:10px;flex:none}
@@ -313,8 +314,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     <div class="wait-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.64 5.64l2.12 2.12m8.48 8.48 2.12 2.12m0-12.72-2.12 2.12m-8.48 8.48-2.12 2.12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/></svg></div>
     <h2 id="waitingTitle">در انتظار تأیید دستگاه</h2>
     <p id="waitingText">درخواست دسترسی این دستگاه ارسال شد. برای حفظ حریم خصوصی، تا زمان تأیید نمی‌تواند فایل‌ها یا متن‌ها را مشاهده کند.</p>
-    <div class="wait-steps"><div class="wait-step"><b>۱</b> لینک تأیید مخصوص این دستگاه به ایمیل اصلی‌ات ارسال می‌شود.</div><div class="wait-step"><b>۲</b> ایمیل را باز کن و روی لینک تأیید بزن.</div><div class="wait-step"><b>۳</b> پس از تأیید، این دستگاه دسترسی کامل و دائمی می‌گیرد.</div></div>
-    <button id="resendApproval" class="btn btn-primary btn-block">ارسال لینک تأیید به ایمیل</button>
+    <div class="pair-box"><strong>تأیید سریع با QR</strong><p>این کد را با دوربین یک دستگاه مورداعتماد که قبلاً وارد QuickDrop شده اسکن کن.</p><div id="pairQr" class="pair-qr"></div><small id="pairExpiry">کد یک‌بارمصرف و کوتاه‌مدت است.</small></div>
+    <div class="wait-steps"><div class="wait-step"><b>۱</b> QR را با دستگاه مورداعتماد اسکن کن.</div><div class="wait-step"><b>۲</b> روی همان دستگاه، تأیید دسترسی را قبول کن.</div><div class="wait-step"><b>۳</b> این دستگاه به‌صورت دائمی مورداعتماد می‌شود.</div></div>
+    <button id="resendApproval" class="btn btn-soft btn-block">روش جایگزین: ارسال لینک به ایمیل</button>
     <button id="checkApproval" class="btn btn-quiet btn-block" style="margin-top:8px">بررسی دوباره وضعیت</button>
     <button id="requestAgain" class="btn btn-quiet btn-block hidden" style="margin-top:8px">درخواست دسترسی دوباره</button>
     <button id="waitingLogout" class="btn btn-quiet btn-block" style="margin-top:8px">خروج از حساب</button>
@@ -633,6 +635,20 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     ["authView", "waitingView", "workspace"].forEach(x => $(x).classList.add("hidden"));
     $(id).classList.remove("hidden");
   }
+  async function createPairQr() {
+    try {
+      const challenge = await rawApi("device/qr/request");
+      const link = new URL(window.location.href);
+      link.search = ""; link.hash = "";
+      link.searchParams.set("qd_pair", challenge.approval_id + "." + challenge.token);
+      $("pairQr").innerHTML = "";
+      new QRCode($("pairQr"), { text: link.toString(), width: 132, height: 132, colorDark: "#0b1526", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
+      $("pairExpiry").textContent = "اعتبار کد: ۵ دقیقه · فقط یک‌بار قابل استفاده";
+    } catch (error) {
+      $("pairQr").textContent = "ساخت QR ممکن نشد";
+      $("pairExpiry").textContent = error.message || "";
+    }
+  }
   async function handleSession(nextSession) {
     if (!nextSession || busy) return;
     busy = true; session = nextSession;
@@ -652,8 +668,17 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       if (!device) device = await secureGet("device");
       const state = await signInDevice();
       device = await secureGet("device");
+      const pairParam = new URLSearchParams(location.search).get("qd_pair");
+      if (pairParam && state.status === "approved") {
+        const [approvalId, approvalToken] = pairParam.split(".");
+        const cleanUrl = new URL(location.href); cleanUrl.searchParams.delete("qd_pair"); history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+        if (approvalId && approvalToken && window.confirm("درخواست افزودن یک دستگاه جدید به حساب QuickDrop را تأیید می‌کنی؟")) {
+          await rawApi("device/qr/approve", { approval_id: approvalId, token: approvalToken });
+          toast("دستگاه جدید با موفقیت تأیید شد ✦");
+        }
+      }
       if (state.status === "approved") { enterWorkspace(); }
-      else if (state.status === "pending") { waitingMode(false); startWaitingPoll(); requestEmailApproval(false); }
+      else if (state.status === "pending") { waitingMode(false); startWaitingPoll(); createPairQr(); }
       else { waitingMode(true); }
     } catch (e) {
       $("waitingTitle").textContent = "ورود کامل نشد";
@@ -666,6 +691,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     $("waitingTitle").textContent = revoked ? "این دستگاه تأیید نشده" : "در انتظار تأیید دستگاه";
     $("waitingText").textContent = revoked ? "این دستگاه قبلاً لغو شده است. می‌توانی یک درخواست تازه بسازی." : "لینک تأیید مخصوص این دستگاه به ایمیل اصلی حساب فرستاده می‌شود. بعد از تأیید لینک، دسترسی کامل فعال خواهد شد.";
     $("requestAgain").classList.toggle("hidden", !revoked);
+    if (!revoked) createPairQr();
   }
   async function requestEmailApproval(showMessage = true) {
     if (emailApprovalBusy || !session?.user?.email || !device) return;
