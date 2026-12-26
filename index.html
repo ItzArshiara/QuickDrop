@@ -291,6 +291,19 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .item.selected{border-color:rgba(115,226,208,.45);background:rgba(43,102,100,.13)}
 @media(max-width:650px){.library-tools{grid-template-columns:1fr 1fr}.library-tools input{grid-column:1/-1}.library-bulk{align-items:flex-start}.item-preview{padding:7px}.item-select{margin-inline:2px}.nav{flex-wrap:wrap}.nav button{flex:1 1 28%}.control-row{flex-wrap:wrap}.control-row .select{min-width:120px}.upload-controls{flex-wrap:wrap}}
 
+
+.home-qr-card{width:100%;max-width:280px;justify-self:end;display:grid;grid-template-columns:1fr 112px;align-items:center;gap:8px 14px;padding:17px;border:1px solid rgba(151,187,255,.2);border-radius:20px;background:linear-gradient(145deg,rgba(24,40,64,.88),rgba(12,22,38,.94));box-shadow:0 18px 48px rgba(0,0,0,.2);position:relative;overflow:hidden;animation:rise .55s both}
+.home-qr-card:before{content:"";position:absolute;inset:0 0 auto;height:1px;background:linear-gradient(90deg,transparent,rgba(115,226,208,.5),transparent)}
+.home-qr-copy{display:grid;gap:6px;min-width:0}
+.home-qr-kicker{font-size:8px;letter-spacing:1.5px;font-weight:900;color:var(--cyan)}
+.home-qr-copy strong{font-size:12px;font-weight:900;color:#edf4ff}
+.home-qr-copy>span:last-child{font-size:9px;line-height:1.9;color:var(--muted)}
+.home-qr{width:112px;height:112px;padding:6px;background:#fff;border-radius:12px;display:grid;place-items:center;grid-row:1 / span 2;grid-column:2}
+.home-qr img,.home-qr canvas{display:block!important;width:100px!important;height:100px!important;max-width:100px!important;max-height:100px!important}
+.home-qr-link{grid-column:1/-1;justify-self:start;padding:5px 0 0;border:0;background:none;color:#a9c8ff;font-size:9px;font-weight:800}
+.home-qr-link:hover{color:var(--cyan)}
+@media(max-width:650px){.home-qr-card{display:none}}
+
 </style>
 </head>
 <body>
@@ -344,7 +357,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       <section id="transferPage" class="page">
         <div class="hero">
           <div><div class="eyebrow">YOUR SPACE · YOUR DEVICES</div><h2>بفرست و ادامه بده؛<br><span>هرجا که هستی.</span></h2><p>فایل یا متن را اینجا قرار بده؛ روی دستگاه‌های تأییدشده‌ات همگام می‌شود.</p></div>
-          <div class="orbit" aria-hidden="true"><div class="orbit-core"><svg viewBox="0 0 64 64" fill="none"><path d="M15 34.5 29 20.5l8 8L51 14" stroke="#10223A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M39 14h12v12" stroke="#10223A" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 47h26" stroke="#10223A" stroke-width="3.5" stroke-linecap="round"/></svg></div><span class="float-chip one">✦ همگام‌سازی زنده</span><span class="float-chip two">↗ فقط دستگاه‌های تو</span></div>
+          <aside class="home-qr-card" aria-label="باز کردن QuickDrop روی گوشی"><div class="home-qr-copy"><span class="home-qr-kicker">QUICK CONNECT</span><strong>QuickDrop روی گوشی</strong><span>با دوربین اسکن کن و مستقیم وارد سایت شو.</span></div><div id="homeQr" class="home-qr" role="img" aria-label="کد QR لینک QuickDrop"></div><button id="homeQrCopy" class="home-qr-link" type="button">کپی لینک سایت <span aria-hidden="true">↗</span></button></aside>
         </div>
 
         <div class="transfer-grid">
@@ -635,6 +648,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     ["authView", "waitingView", "workspace"].forEach(x => $(x).classList.add("hidden"));
     $(id).classList.remove("hidden");
   }
+  function renderHomeQr() {
+    const target = $("homeQr");
+    if (!target || typeof QRCode === "undefined") return;
+    const link = new URL(window.location.href);
+    link.search = ""; link.hash = "";
+    target.innerHTML = "";
+    new QRCode(target, { text: link.toString(), width: 100, height: 100, colorDark: "#0b1526", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M });
+  }
   async function createPairQr() {
     try {
       const challenge = await rawApi("device/qr/request");
@@ -731,6 +752,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     const currentLabel = device?.label || "این دستگاه";
     $("primarySummary").textContent = "این دستگاه به‌عنوان دستگاه مورداعتماد ثبت شده است. دستگاه‌های جدید از طریق ایمیل اصلی تأیید می‌شوند.";
     setPage("transferPage");
+    renderHomeQr();
     loadFolders(); loadItems(); loadDevices(); loadActivity();
     clearInterval(pollTimer);
     pollTimer = setInterval(async () => {
@@ -1249,6 +1271,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   $("trustedDevices").addEventListener("click", e => { const b = e.target.closest("button[data-device-action]"); if (b) deviceAction(b.dataset.deviceAction, b.dataset.id); });
   $("installTop").addEventListener("click", installApp);
   $("installSettings").addEventListener("click", installApp);
+  $("homeQrCopy").addEventListener("click", async () => {
+    const link = new URL(window.location.href); link.search = ""; link.hash = "";
+    try { await navigator.clipboard.writeText(link.toString()); toast("لینک QuickDrop کپی شد."); }
+    catch { toast("امکان کپی خودکار نیست؛ آدرس سایت را از نوار مرورگر کپی کن."); }
+  });
   $("logout").addEventListener("click", logout);
   $("waitingLogout").addEventListener("click", logout);
   $("checkApproval").addEventListener("click", async () => { try { const s = await rawApi("device/status"); if (s.status === "approved") enterWorkspace(); else toast("این دستگاه هنوز تأیید نشده است؛ QR را با دستگاه مورداعتماد اسکن کن."); } catch (e) { toast(e.message); } });
