@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#080d18">
+<title>فایل اشتراکی · QuickDrop</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 80% 0%,#1b3452,transparent 55%),#080d18;color:#eff5ff;font-family:Vazirmatn,system-ui,sans-serif}
+.card{width:min(620px,100%);padding:30px;border:1px solid #ffffff1b;border-radius:24px;background:linear-gradient(145deg,#142238f2,#0e192bf5);box-shadow:0 28px 80px #0007}
+.brand{font-size:12px;letter-spacing:2px;color:#9ebcf0;font-weight:800}.icon{width:54px;height:54px;display:grid;place-items:center;margin:24px 0 16px;border-radius:18px;background:#8db6ef20;color:#a9d8e6;font-size:25px}
+h1{font-size:clamp(20px,4vw,27px);margin:0 0 9px;overflow-wrap:anywhere}p{color:#9eafc7;font-size:12px;line-height:2}.content{white-space:pre-wrap;overflow-wrap:anywhere;background:#081426;padding:18px;border-radius:14px;max-height:55vh;overflow:auto;line-height:2;font-size:13px}
+a.btn{display:inline-flex;margin-top:18px;text-decoration:none;padding:12px 19px;border-radius:12px;color:#071522;font-weight:900;font-size:12px;background:linear-gradient(110deg,#b4ceff,#7ce2d2)}
+.error{color:#ff9baa}.muted{color:#8fa3bf;font-size:10px;margin-top:18px}
+</style></head>
+<body><main class="card"><div class="brand">QUICKDROP · PRIVATE SHARE</div><div class="icon">✦</div><h1 id="title">در حال بررسی لینک…</h1><p id="description">لطفاً چند لحظه صبر کن.</p><div id="content"></div><div id="action"></div><div class="muted">این لینک فقط تا زمان تعیین‌شده توسط فرستنده معتبر است.</div></main>
+<script>
+(async()=>{
+ const $=id=>document.getElementById(id);
+ const params=new URLSearchParams(location.search),id=params.get("id"),token=params.get("token");
+ if(!id||!token){$("title").textContent="لینک معتبر نیست";$("description").textContent="لینک اشتراک‌گذاری ناقص است.";$("description").className="error";return;}
+ try{
+  const res=await fetch("https://uszljwhvuvkowdecoxmi.supabase.co/functions/v1/quickdrop-share",{method:"POST",headers:{"Content-Type":"application/json","apikey":"sb_publishable_qG1xL8mwHgPW2mwLump8nA_G7gAk8_J"},body:JSON.stringify({id,token}),cache:"no-store"});
+  const data=await res.json();if(!res.ok)throw new Error(data.error||"این لینک در دسترس نیست.");
+  $("title").textContent=data.title||"مورد اشتراکی";$("description").textContent=data.kind==="text"?"یک متن از طریق QuickDrop با تو به اشتراک گذاشته شده است.":"یک فایل از طریق QuickDrop با تو به اشتراک گذاشته شده است.";
+  if(data.kind==="text"){$("content").className="content";$("content").textContent=data.text||"";const b=document.createElement("button");b.textContent="کپی متن";b.className="btn";b.onclick=()=>navigator.clipboard.writeText(data.text||"").then(()=>b.textContent="کپی شد ✓");$("action").append(b);}
+  else{$("content").textContent=(data.mime_type||"فایل")+" · "+Math.round((data.file_size||0)/1024)+" KB";const a=document.createElement("a");a.className="btn";a.href=data.url;a.textContent="دریافت فایل";a.rel="noopener noreferrer";$("action").append(a);}
+ }catch(e){$("title").textContent="دسترسی ممکن نیست";$("description").textContent=e.message;$("description").className="error";}
+})();
+</script></body></html>
