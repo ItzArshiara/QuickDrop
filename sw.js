@@ -1,11 +1,15 @@
-const CACHE = "quickdrop-shell-v4";
-const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0";
-const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
+const CACHE = "quickdrop-shell-v5";
+const LIBS = [
+  "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0",
+  "https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js",
+  "https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"
+];
+const CORE = ["./", "./index.html", "./share.html", "./email-confirm.html", "./manifest.webmanifest", "./icon.svg"];
 self.addEventListener("install", event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE);
     await cache.addAll(CORE);
-    try { await cache.add(LIB); } catch {}
+    await Promise.allSettled(LIBS.map(url => cache.add(url)));
     await self.skipWaiting();
   })());
 });
@@ -17,7 +21,7 @@ self.addEventListener("fetch", event => {
   if (request.method !== "GET") return;
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) {
-    if (url.href.startsWith(LIB)) {
+    if (LIBS.some(lib => url.href.startsWith(lib))) {
       event.respondWith(caches.match(request).then(cached => cached || fetch(request)));
     }
     return;
