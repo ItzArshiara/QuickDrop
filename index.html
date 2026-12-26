@@ -678,7 +678,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
         }
       }
       if (state.status === "approved") { enterWorkspace(); }
-      else if (state.status === "pending") { waitingMode(false); startWaitingPoll(); createPairQr(); }
+      else if (state.status === "pending") { waitingMode(false); startWaitingPoll(); }
       else { waitingMode(true); }
     } catch (e) {
       $("waitingTitle").textContent = "ورود کامل نشد";
