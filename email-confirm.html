@@ -27,10 +27,19 @@ button:disabled{opacity:.55;cursor:wait}.status{min-height:24px;margin-top:14px;
   $("confirm").disabled=true;$("status").textContent="در حال تأیید…";
   try{
    const client=window.supabase.createClient("https://uszljwhvuvkowdecoxmi.supabase.co","sb_publishable_qG1xL8mwHgPW2mwLump8nA_G7gAk8_J");
-   const {error}=await client.auth.verifyOtp({token_hash:tokenHash,type});
+   const {data,error}=await client.auth.verifyOtp({token_hash:tokenHash,type});
    if(error)throw error;
-   $("status").textContent="تأیید انجام شد؛ در حال بازگشت به QuickDrop…";
-   location.replace(redirectTo);
+   const target=new URL(redirectTo);
+   const approval=(target.searchParams.get("qd_approval")||"").split(".");
+   if(approval.length===2&&approval[0]&&approval[1]){
+    const response=await fetch("https://uszljwhvuvkowdecoxmi.supabase.co/functions/v1/quickdrop-api",{method:"POST",headers:{"Content-Type":"application/json","apikey":"sb_publishable_qG1xL8mwHgPW2mwLump8nA_G7gAk8_J","Authorization":"Bearer "+data.session.access_token},body:JSON.stringify({action:"device/email-approval/confirm",approval_id:approval[0],token:approval[1]}),cache:"no-store"});
+    const result=await response.json().catch(()=>({}));
+    if(!response.ok)throw new Error(result.error||"تأیید دستگاه انجام نشد.");
+   }
+   $("status").textContent="تأیید با موفقیت انجام شد. به دستگاهی که درخواست دسترسی داده برگرد.";
+   $("confirm").textContent="بازگشت به صفحه قبلی";
+   $("confirm").disabled=false;
+   $("confirm").onclick=()=>history.back();
   }catch(e){$("status").textContent=e.message||"لینک معتبر نیست یا قبلاً استفاده شده است.";$("status").classList.add("error");$("confirm").disabled=false;}
  });
 })();
