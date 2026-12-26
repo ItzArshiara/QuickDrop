@@ -262,13 +262,15 @@ Deno.serve(async (req: Request) => {
     try { expiresAt = expiry(body.expiry_hours); } catch { return fail("Invalid expiry option."); }
     const fileName = safeName(body.file_name);
     const path = user.id + "/" + crypto.randomUUID() + "/" + fileName;
-    const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: false });
+    const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: true });
     if (error || !data?.token) return fail("Could not prepare the upload.", 500);
     return json({ path, token: data.token, file_name: fileName, file_size: size, mime_type: String(body.mime_type ?? "application/octet-stream").slice(0, 120), expires_at: expiresAt });
   }
   if (action === "items/register-file") {
     const path = String(body.path ?? "");
     if (!path.startsWith(user.id + "/")) return fail("Invalid file path.", 403);
+    const { data: alreadyRegistered } = await admin.from("items").select("id").eq("user_id", user.id).eq("file_path", path).maybeSingle();
+    if (alreadyRegistered) return json({ saved: true, idempotent: true });
     const size = Number(body.file_size ?? 0);
     if (!Number.isFinite(size) || size <= 0 || size > MAX_FILE_SIZE) return fail("Invalid file size.");
     let folderPath = "";
