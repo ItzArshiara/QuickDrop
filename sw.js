@@ -1,4 +1,4 @@
-const CACHE = "quickdrop-shell-v5";
+const CACHE = "quickdrop-shell-v6";
 const LIBS = [
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0",
   "https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/lib.es5/browser/index.min.js",
