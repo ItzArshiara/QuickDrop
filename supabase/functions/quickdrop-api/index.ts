@@ -221,10 +221,10 @@ Deno.serve(async (req: Request) => {
     return json({ folders: data ?? [] });
   }
   if (action === "folders/create") {
-    const name = String(body.name ?? "").trim().replace(/[\\/]/g, "").slice(0, 80);
+    const name = String(body.name ?? "").trim().replace(/[\\/]/g, "").replace(/[\\u0000-\\u001f]/g, "").slice(0, 80);
     let parent = "";
     try { parent = safeFolderPath(body.parent_path); } catch { return fail("Invalid parent folder."); }
-    if (!name) return fail("Folder name cannot be empty.");
+    if (!name || name === "." || name === "..") return fail("Choose a valid folder name.");
     const path = parent ? parent + "/" + name : name;
     const { data, error } = await admin.from("quickdrop_folders").insert({ user_id: user.id, name, parent_path: parent, path }).select("id,name,parent_path,path").single();
     if (error) return fail(error.code === "23505" ? "A folder with this name already exists here." : "Could not create folder.", error.code === "23505" ? 409 : 500);
