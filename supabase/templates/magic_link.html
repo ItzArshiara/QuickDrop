@@ -1,0 +1,17 @@
+<!doctype html>
+<html>
+  <body style="margin:0;padding:32px;background:#080d18;color:#eaf2ff;font-family:Arial,sans-serif">
+    <div style="max-width:520px;margin:auto;padding:28px;border:1px solid #263a57;border-radius:18px;background:#122039">
+      <p style="color:#9fc2f3;font-weight:bold;letter-spacing:2px">QUICKDROP</p>
+      <h2 style="font-size:22px">Sign in or approve a new device</h2>
+      <p style="color:#bdcbe0;line-height:1.8">A sign-in or new-device approval was requested for your QuickDrop account. Continue only if you initiated this request.</p>
+      <p style="margin:26px 0">
+        <a href="https://itzarshiara.github.io/QuickDrop/email-confirm.html?token_hash={{ .TokenHash }}&amp;type=email&amp;redirect_to={{ .RedirectTo | urlquery }}"
+          style="display:inline-block;padding:13px 20px;border-radius:10px;background:#9bded8;color:#071522;text-decoration:none;font-weight:bold">
+          Confirm securely
+        </a>
+      </p>
+      <p style="font-size:12px;color:#91a2bc;line-height:1.8">This link can be used once. It is not consumed until you press the confirmation button on the QuickDrop page. If you did not request this, ignore this email.</p>
+    </div>
+  </body>
+</html>
