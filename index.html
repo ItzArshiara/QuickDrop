@@ -917,8 +917,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       let ticket = await secureGet(ticketKey);
       if (!ticket || !ticket.path || !ticket.token) {
         ticket = await rawApi("items/upload-ticket", { file_name: file.name, file_size: file.size, mime_type: file.type || "application/octet-stream", expiry_hours: expiryHours("fileExpiry") });
-        await secureSet(ticketKey, ticket);
+      } else {
+        const renewed = await rawApi("items/upload-ticket", { resume_path: ticket.path, file_name: file.name, file_size: file.size, mime_type: file.type || "application/octet-stream", expiry_hours: expiryHours("fileExpiry") });
+        ticket = { ...ticket, ...renewed, expires_at: ticket.expires_at };
       }
+      await secureSet(ticketKey, ticket);
       setUploadProgress("آپلود ادامه‌پذیر: " + file.name, 0);
       await resumableUpload(ticket, file);
       setUploadProgress("ثبت فایل: " + file.name, 100);
