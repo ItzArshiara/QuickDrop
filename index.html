@@ -481,34 +481,90 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   }
   function openDb() {
     return new Promise((resolve, reject) => {
-      const req = indexedDB.open("quickdrop-device-v1", 1);
-      req.onupgradeneeded = () => req.result.createObjectStore("secure");
+      const req = indexedDB.open("quickdrop-device-v1", 2);
+      req.onupgradeneeded = () => {
+        const db = req.result;
+        if (!db.objectStoreNames.contains("secure")) db.createObjectStore("secure");
+        if (!db.objectStoreNames.contains("downloads")) db.createObjectStore("downloads");
+      };
       req.onsuccess = () => resolve(req.result);
       req.onerror = () => reject(req.error);
     });
   }
   async function secureGet(key) {
+    try {
+      const db = await openDb();
+      const value = await new Promise((resolve, reject) => {
+        const req = db.transaction("secure", "readonly").objectStore("secure").get(key);
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => reject(req.error);
+        db.onclose = () => {};
+      }).finally(() => db.close());
+      if (value !== undefined) return value;
+    } catch (error) {
+      if (key !== "device") throw error;
+    }
+    if (key === "device") {
+      try { return JSON.parse(localStorage.getItem("qd-device-v1") || "null"); } catch {}
+    }
+    return undefined;
+  }
+  async function secureSet(key, value) {
+    let saved = false;
+    try {
+      const db = await openDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("secure", "readwrite");
+        tx.objectStore("secure").put(value, key);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error || new Error("Local storage transaction aborted."));
+      }).finally(() => db.close());
+      saved = true;
+    } catch (error) {
+      if (key !== "device") throw error;
+    }
+    if (key === "device") {
+      try { localStorage.setItem("qd-device-v1", JSON.stringify(value)); saved = true; } catch {}
+    }
+    if (!saved) throw new Error("ذخیره‌سازی امن مرورگر در دسترس نیست.");
+    return true;
+  }
+  async function secureDelete(key) {
+    try {
+      const db = await openDb();
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("secure", "readwrite");
+        tx.objectStore("secure").delete(key);
+        tx.oncomplete = resolve;
+        tx.onerror = () => reject(tx.error);
+      }).finally(() => db.close());
+    } catch (error) { if (key !== "device") throw error; }
+    if (key === "device") { try { localStorage.removeItem("qd-device-v1"); } catch {} }
+  }
+  async function downloadGet(key) {
     const db = await openDb();
     return new Promise((resolve, reject) => {
-      const req = db.transaction("secure", "readonly").objectStore("secure").get(key);
+      const req = db.transaction("downloads", "readonly").objectStore("downloads").get(key);
       req.onsuccess = () => { resolve(req.result); db.close(); };
       req.onerror = () => { reject(req.error); db.close(); };
     });
   }
-  async function secureSet(key, value) {
+  async function downloadSet(key, value) {
     const db = await openDb();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction("secure", "readwrite");
-      tx.objectStore("secure").put(value, key);
+      const tx = db.transaction("downloads", "readwrite");
+      tx.objectStore("downloads").put(value, key);
       tx.oncomplete = () => { resolve(true); db.close(); };
       tx.onerror = () => { reject(tx.error); db.close(); };
+      tx.onabort = () => { reject(tx.error || new Error("Download cache write failed.")); db.close(); };
     });
   }
-  async function secureDelete(key) {
+  async function downloadDelete(key) {
     const db = await openDb();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction("secure", "readwrite");
-      tx.objectStore("secure").delete(key);
+      const tx = db.transaction("downloads", "readwrite");
+      tx.objectStore("downloads").delete(key);
       tx.oncomplete = () => { resolve(true); db.close(); };
       tx.onerror = () => { reject(tx.error); db.close(); };
     });
@@ -528,7 +584,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   async function makeDevice() {
     const keys = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]);
     return {
-      id: crypto.randomUUID(), token: randomToken(), privateKey: keys.privateKey,
+      id: crypto.randomUUID(), token: randomToken(),
       publicJwk: await crypto.subtle.exportKey("jwk", keys.publicKey),
       label: deviceName(), platform: navigator.platform || "web"
     };
@@ -822,7 +878,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       uploadPaused = false; uploadCancelled = false;
       const upload = new tus.Upload(file, {
         endpoint: TUS_ENDPOINT,
-        retryDelays: [0, 1000, 3000, 5000, 10000, 20000],
+        retryDelays: [0, 1000, 3000, 5000, 10000, 20000, 30000, 60000, 120000],
         chunkSize: 6 * 1024 * 1024,
         headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + session.access_token, "x-signature": ticket.token, "x-upsert": "true" },
         metadata: { bucketName: BUCKET, objectName: ticket.path, contentType: file.type || "application/octet-stream", cacheControl: "3600" },
@@ -909,6 +965,63 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     currentUploadReject?.(new Error("آپلود لغو شد."));
     activeUpload = null;
   }
+  async function downloadFileResumable(item) {
+    const size = Number(item.file_size || 0);
+    if (!Number.isSafeInteger(size) || size <= 0) throw new Error("اندازه فایل برای دانلود معتبر نیست.");
+    const chunkSize = 4 * 1024 * 1024;
+    const count = Math.ceil(size / chunkSize);
+    const parts = [];
+    let completed = 0;
+    setUploadProgress("آماده‌سازی دانلود: " + (item.file_name || "فایل"), 0);
+    for (let index = 0; index < count; index++) {
+      const start = index * chunkSize;
+      const end = Math.min(size - 1, start + chunkSize - 1);
+      const expected = end - start + 1;
+      const cacheKey = "download:" + item.id + ":" + index;
+      let part = await downloadGet(cacheKey);
+      if (!part || part.size !== expected) {
+        part = null;
+        let lastError = null;
+        for (let attempt = 0; attempt < 9 && !part; attempt++) {
+          try {
+            if (!navigator.onLine) {
+              await new Promise((resolve, reject) => {
+                const timer = setTimeout(() => { window.removeEventListener("online", online); reject(new Error("اتصال اینترنت هنوز برنگشته است.")); }, 90000);
+                const online = () => { clearTimeout(timer); resolve(); };
+                window.addEventListener("online", online, { once: true });
+              });
+            }
+            const ticket = await rawApi("items/download-ticket", { target_id: item.id });
+            const response = await fetch(ticket.url, { headers: { Range: "bytes=" + start + "-" + end }, cache: "no-store" });
+            if (response.status !== 206) throw new Error(response.status === 200 ? "سرور دانلود تکه‌ای را پشتیبانی نکرد." : "پاسخ سرور دانلود معتبر نبود (" + response.status + ").");
+            const range = response.headers.get("content-range") || "";
+            if (!range.startsWith("bytes " + start + "-" + end + "/")) throw new Error("بازه دریافتی با بخش درخواستی هماهنگ نیست.");
+            const received = await response.blob();
+            if (received.size !== expected) throw new Error("دریافت این بخش ناقص بود.");
+            await downloadSet(cacheKey, received);
+            part = received;
+          } catch (error) {
+            lastError = error;
+            if (attempt < 8) await new Promise(resolve => setTimeout(resolve, Math.min(30000, 1200 * (2 ** attempt))));
+          }
+        }
+        if (!part) throw new Error("دانلود متوقف شد؛ بخش‌های دریافت‌شده ذخیره‌اند. پس از اتصال دوباره، دانلود را بزن تا از همان‌جا ادامه دهد. " + (lastError?.message || ""));
+      }
+      parts.push(part);
+      completed += part.size;
+      setUploadProgress("دانلود " + (item.file_name || "فایل") + " · " + formatSize(completed) + " از " + formatSize(size), completed / size * 100);
+    }
+    const file = new Blob(parts, { type: item.mime_type || "application/octet-stream" });
+    if (file.size !== size) throw new Error("فایل نهایی کامل نیست؛ دوباره دانلود را ادامه بده.");
+    const url = URL.createObjectURL(file);
+    const anchor = document.createElement("a");
+    anchor.href = url; anchor.download = item.file_name || "download"; anchor.rel = "noopener";
+    document.body.appendChild(anchor); anchor.click(); anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+    for (let index = 0; index < count; index++) downloadDelete("download:" + item.id + ":" + index).catch(() => {});
+    toast("دانلود کامل شد ✦"); sound("success");
+    setTimeout(() => { $("uploadProgress").hidden = true; }, 1800);
+  }
   async function showPreview(item) {
     if(item.kind==="text"){
       $("modalHost").innerHTML='<div class="modal-backdrop"><section class="modal"><h3>'+escapeHtml((item.text_content||"متن").split("\n")[0].slice(0,90))+'</h3><pre class="preview-text">'+escapeHtml(item.text_content||"")+'</pre><div class="modal-actions" style="margin-top:14px"><button id="previewClose" class="btn btn-primary">بستن</button></div></section></div>';
@@ -933,9 +1046,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
         await navigator.clipboard.writeText(item.text_content || "");
         toast("متن کپی شد."); sound("success");
       } else if (action === "download") {
-        const result = await rawApi("items/download-ticket", { target_id: id });
-        const a = document.createElement("a"); a.href = result.url; a.download = item.file_name || "download"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
-        toast("دانلود شروع شد."); sound("success");
+        await downloadFileResumable(item);
       } else if (action === "share") {
         await createShare(item);
       } else if (action === "move") {
