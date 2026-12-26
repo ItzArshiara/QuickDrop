@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer"><meta name="theme-color" content="#080d18">
+<title>تأیید امن QuickDrop</title>
+<link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:radial-gradient(ellipse at 70% 0%,#203d61,transparent 58%),#080d18;color:#eff5ff;font-family:Vazirmatn,system-ui,sans-serif}
+.card{width:min(460px,100%);padding:32px;border:1px solid #ffffff20;border-radius:25px;background:linear-gradient(145deg,#17263ef2,#0e192bf5);box-shadow:0 28px 80px #0008;text-align:center}
+.mark{width:64px;height:64px;margin:0 auto 20px;display:grid;place-items:center;border-radius:21px;background:linear-gradient(145deg,#b4ceff,#7ce2d2);color:#091a2b;font-size:28px}
+h1{font-size:21px;margin:0 0 10px}p{font-size:11px;line-height:2.1;color:#9eafc7;margin:0 0 22px}
+button{width:100%;border:0;border-radius:13px;padding:13px;background:linear-gradient(110deg,#b4ceff,#7ce2d2);color:#071522;font:800 12px Vazirmatn;cursor:pointer}
+button:disabled{opacity:.55;cursor:wait}.status{min-height:24px;margin-top:14px;font-size:10px;color:#8fe0ce}.error{color:#ff9baa}
+</style></head>
+<body><main class="card"><div class="mark">✓</div><h1>تأیید امن QuickDrop</h1><p>برای تأیید ورود یا فعال‌سازی دستگاه، دکمه زیر را بزن. باز شدن خودکار لینک توسط سرویس‌های بررسی ایمیل، به‌تنهایی چیزی را تأیید نمی‌کند.</p><button id="confirm">تأیید و ادامه</button><div id="status" class="status" role="status" aria-live="polite"></div></main>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
+<script>
+(async()=>{
+ const $=id=>document.getElementById(id);
+ const params=new URLSearchParams(location.search);
+ const tokenHash=params.get("token_hash"),type=params.get("type")||"email";
+ const redirectTo=params.get("redirect_to")||"https://itzarshiara.github.io/QuickDrop/";
+ const validRedirect=(()=>{try{const u=new URL(redirectTo);return u.origin==="https://itzarshiara.github.io"&&u.pathname.startsWith("/QuickDrop/")}catch{return false}})();
+ if(!tokenHash||!validRedirect){$("confirm").disabled=true;$("status").textContent="لینک تأیید ناقص یا نامعتبر است.";$("status").classList.add("error");return;}
+ $("confirm").addEventListener("click",async()=>{
+  $("confirm").disabled=true;$("status").textContent="در حال تأیید…";
+  try{
+   const client=window.supabase.createClient("https://uszljwhvuvkowdecoxmi.supabase.co","sb_publishable_qG1xL8mwHgPW2mwLump8nA_G7gAk8_J");
+   const {error}=await client.auth.verifyOtp({token_hash:tokenHash,type});
+   if(error)throw error;
+   $("status").textContent="تأیید انجام شد؛ در حال بازگشت به QuickDrop…";
+   location.replace(redirectTo);
+  }catch(e){$("status").textContent=e.message||"لینک معتبر نیست یا قبلاً استفاده شده است.";$("status").classList.add("error");$("confirm").disabled=false;}
+ });
+})();
+</script></body></html>
