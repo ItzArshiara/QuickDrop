@@ -293,12 +293,12 @@ Deno.serve(async (req: Request) => {
   }
   if (action === "items/download-ticket") {
     if (!validUuid(targetId)) return fail("Invalid item");
-    const { data: item } = await admin.from("items").select("file_path,file_name").eq("id", targetId).eq("user_id", user.id).maybeSingle();
+    const { data: item } = await admin.from("items").select("file_path,file_name,file_size,mime_type").eq("id", targetId).eq("user_id", user.id).maybeSingle();
     if (!item?.file_path) return fail("File not found.", 404);
-    const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(item.file_path, 60, { download: item.file_name || true });
+    const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(item.file_path, 600, { download: item.file_name || true });
     if (error || !data?.signedUrl) return fail("Could not prepare the download.", 500);
     await logActivity(admin, user.id, deviceId, "file_accessed", targetId, { file_name: item.file_name });
-    return json({ url: data.signedUrl });
+    return json({ url: data.signedUrl, file_name: item.file_name, file_size: item.file_size, mime_type: item.mime_type });
   }
   if (action === "items/delete") {
     if (!validUuid(targetId)) return fail("Invalid item");
