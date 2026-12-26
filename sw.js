@@ -1,4 +1,4 @@
-const CACHE = "quickdrop-shell-v2";
+const CACHE = "quickdrop-shell-v3";
 const LIB = "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0";
 const CORE = ["./", "./index.html", "./manifest.webmanifest", "./icon.svg"];
 self.addEventListener("install", event => {
