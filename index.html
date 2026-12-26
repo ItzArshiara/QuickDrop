@@ -275,8 +275,20 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 .preview-media{width:100%;max-height:62vh;border-radius:13px}
 .preview-frame{width:100%;height:62vh;border:0;border-radius:12px;background:#fff}
 .preview-text{white-space:pre-wrap;overflow-wrap:anywhere;max-height:60vh;overflow:auto;direction:auto;text-align:start;color:#dce7f7;font:12px/2 ui-monospace,Consolas,monospace;background:#091426;padding:15px;border-radius:13px}
+.upload-controls{display:flex;gap:8px;margin-top:10px;justify-content:flex-end}
+.library-tools{display:grid;grid-template-columns:minmax(180px,1fr) 150px 150px 170px;gap:8px;margin-bottom:12px}
+.library-tools input,.library-tools select{width:100%;background:#0b1526;color:#dce7fb;border:1px solid var(--line);border-radius:11px;padding:10px 12px;font-size:10px;min-width:0}
+.activity-row{padding:14px 16px;border:1px solid var(--line);border-radius:15px;background:rgba(18,30,50,.78);display:flex;gap:12px;align-items:center}
+.activity-row strong{display:block;font-size:11px}.activity-row span{display:block;font-size:9px;color:var(--muted);margin-top:5px}
+.trash-actions{display:flex;gap:7px;margin-inline-start:auto;flex:none}
+.folder-tag{font-size:9px;color:#a8dcd4;background:rgba(115,226,208,.07);border:1px solid rgba(115,226,208,.14);padding:3px 7px;border-radius:7px;margin-inline-start:5px}
+.qr-host{display:grid;place-items:center;background:#fff;border-radius:14px;padding:12px;margin:12px auto;width:max-content;max-width:100%}
+.qr-host img,.qr-host canvas{max-width:100%}
+.share-url{direction:ltr;text-align:left;width:100%;background:#091426;color:#dce7fb;border:1px solid var(--line);border-radius:10px;padding:11px;font-size:10px}
+.revoked{opacity:.72}
+@media(max-width:900px){.library-tools{grid-template-columns:1fr 1fr}.library-tools input{grid-column:1/-1}}
 .item.selected{border-color:rgba(115,226,208,.45);background:rgba(43,102,100,.13)}
-@media(max-width:650px){.library-tools{grid-template-columns:1fr 1fr}.library-tools input{grid-column:1/-1}.library-bulk{align-items:flex-start}.item-preview{padding:7px}.item-select{margin-inline:2px}}
+@media(max-width:650px){.library-tools{grid-template-columns:1fr 1fr}.library-tools input{grid-column:1/-1}.library-bulk{align-items:flex-start}.item-preview{padding:7px}.item-select{margin-inline:2px}.nav{flex-wrap:wrap}.nav button{flex:1 1 28%}.control-row{flex-wrap:wrap}.control-row .select{min-width:120px}.upload-controls{flex-wrap:wrap}}
 
 </style>
 </head>
@@ -301,8 +313,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     <div class="wait-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 3v3m0 12v3M3 12h3m12 0h3M5.64 5.64l2.12 2.12m8.48 8.48 2.12 2.12m0-12.72-2.12 2.12m-8.48 8.48-2.12 2.12" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/><circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.7"/></svg></div>
     <h2 id="waitingTitle">در انتظار تأیید دستگاه</h2>
     <p id="waitingText">درخواست دسترسی این دستگاه ارسال شد. برای حفظ حریم خصوصی، تا زمان تأیید نمی‌تواند فایل‌ها یا متن‌ها را مشاهده کند.</p>
-    <div class="wait-steps"><div class="wait-step"><b>۱</b> QuickDrop را روی گوشی اصلی باز کن.</div><div class="wait-step"><b>۲</b> وارد بخش «دستگاه‌ها» شو.</div><div class="wait-step"><b>۳</b> نام این دستگاه را بررسی و تأیید کن.</div></div>
-    <button id="checkApproval" class="btn btn-primary btn-block">بررسی دوباره وضعیت</button>
+    <div class="wait-steps"><div class="wait-step"><b>۱</b> لینک تأیید مخصوص این دستگاه به ایمیل اصلی‌ات ارسال می‌شود.</div><div class="wait-step"><b>۲</b> ایمیل را باز کن و روی لینک تأیید بزن.</div><div class="wait-step"><b>۳</b> پس از تأیید، این دستگاه دسترسی کامل و دائمی می‌گیرد.</div></div>
+    <button id="resendApproval" class="btn btn-primary btn-block">ارسال لینک تأیید به ایمیل</button>
+    <button id="checkApproval" class="btn btn-quiet btn-block" style="margin-top:8px">بررسی دوباره وضعیت</button>
     <button id="requestAgain" class="btn btn-quiet btn-block hidden" style="margin-top:8px">درخواست دسترسی دوباره</button>
     <button id="waitingLogout" class="btn btn-quiet btn-block" style="margin-top:8px">خروج از حساب</button>
   </section>
@@ -319,6 +332,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       <nav class="nav" aria-label="ناوبری اصلی">
         <button class="active" data-page="transferPage">انتقال</button>
         <button data-page="devicesPage">دستگاه‌ها <span id="pendingBadge" class="hidden" style="color:#e9c78e">●</span></button>
+        <button data-page="trashPage">سطل زباله</button>
+        <button data-page="activityPage">فعالیت‌ها</button>
         <button data-page="settingsPage">تنظیمات</button>
       </nav>
     </header>
@@ -335,12 +350,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
             <div class="card-head"><div class="card-title"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5M4 15v4h16v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h3>ارسال فایل</h3><p>تصویر، سند، ویدئو و هر فایل دیگر</p></div></div><span class="pill">تا ۱۰۰ مگابایت</span></div>
             <div id="dropZone" class="drop-zone"><div class="drop-symbol"><svg viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 15v4h16v-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></div><strong>فایل را اینجا رها کن</strong><small>یا از حافظه‌ی دستگاه انتخابش کن</small><button id="chooseFile" class="btn btn-soft">انتخاب فایل</button><input id="fileInput" type="file" class="hidden" multiple></div>
             <div class="control-row"><label for="fileExpiry">حذف خودکار</label><select id="fileExpiry" class="select"><option value="1">بعد از ۱ ساعت</option><option value="24" selected>بعد از ۲۴ ساعت</option><option value="0">هرگز</option></select></div>
+            <div class="control-row"><label for="fileFolder">ذخیره در پوشه</label><select id="fileFolder" class="select"><option value="">بدون پوشه</option></select><button id="newFolder" class="btn btn-quiet">+ پوشه</button></div>
           </section>
 
           <section class="panel transfer-card">
             <div class="card-head"><div class="card-title"><div class="card-icon"><svg viewBox="0 0 24 24" fill="none"><path d="M5 4h14v16H5zM8 8h8M8 12h8M8 16h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div><div><h3>ارسال متن</h3><p>یادداشت، لینک، کد یا هر چیزی</p></div></div><span class="pill">کپی با یک کلیک</span></div>
             <textarea id="textInput" class="textbox" placeholder="چیزی که می‌خوای روی دستگاه دیگه داشته باشی اینجا بنویس..."></textarea>
-            <div class="text-bottom"><select id="textExpiry" class="select"><option value="1">حذف بعد از ۱ ساعت</option><option value="24" selected>حذف بعد از ۲۴ ساعت</option><option value="0">بدون انقضا</option></select><button id="sendText" class="btn btn-primary">ارسال متن ↗</button></div>
+            <div class="text-bottom"><select id="textExpiry" class="select"><option value="1">حذف بعد از ۱ ساعت</option><option value="24" selected>حذف بعد از ۲۴ ساعت</option><option value="0">بدون انقضا</option></select><select id="textFolder" class="select"><option value="">بدون پوشه</option></select><button id="sendText" class="btn btn-primary">ارسال متن ↗</button></div>
           </section>
         </div>
 
@@ -349,11 +365,13 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
           <input id="itemSearch" type="search" placeholder="جست‌وجو در فایل‌ها و متن‌ها…" aria-label="جست‌وجو">
           <select id="itemFilter" aria-label="نوع انتقال"><option value="all">همه‌ی موارد</option><option value="file">فقط فایل‌ها</option><option value="text">فقط متن‌ها</option></select>
           <select id="itemSort" aria-label="مرتب‌سازی"><option value="newest">جدیدترین اول</option><option value="oldest">قدیمی‌ترین اول</option><option value="name">نام الفبایی</option><option value="largest">حجم بیشتر</option></select>
+          <select id="browseFolder" aria-label="پوشه"><option value="">همه‌ی پوشه‌ها</option></select>
         </div>
         <div id="bulkBar" class="library-bulk" hidden><span id="selectedCount">۰ مورد انتخاب شده</span><button id="bulkDelete" class="btn btn-danger">حذف انتخاب‌شده‌ها</button></div>
         <div id="uploadProgress" class="upload-progress" hidden aria-live="polite">
           <div class="upload-progress-top"><span id="uploadProgressLabel">در حال آپلود…</span><strong id="uploadProgressValue">۰٪</strong></div>
           <div class="upload-track"><span id="uploadProgressBar"></span></div>
+          <div class="upload-controls"><button id="pauseUpload" class="btn btn-quiet">مکث</button><button id="resumeUpload" class="btn btn-quiet hidden">ادامه</button><button id="cancelUpload" class="btn btn-danger">لغو فایل فعلی</button></div>
         </div>
         <div id="itemsList" class="items"><div class="skeleton"></div><div class="skeleton"></div></div>
 
@@ -364,12 +382,29 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       </section>
 
       <section id="devicesPage" class="page hidden">
-        <div class="eyebrow">TRUSTED DEVICES</div><h2 class="page-title" style="margin-top:10px">دستگاه‌های تو</h2><p class="page-sub">دستگاه جدید فقط پس از تأیید دستگاه اصلی به فایل‌ها دسترسی می‌گیرد. درخواست‌ها را از همین بخش مدیریت کن.</p>
-        <div class="callout">🔐 <strong>نکته‌ی امنیتی:</strong> اولین دستگاهی که حساب را روی آن راه‌اندازی کنی، دستگاه اصلی می‌شود. فقط همان دستگاه می‌تواند درخواست‌های تازه را تأیید کند.</div>
+        <div class="eyebrow">TRUSTED DEVICES</div><h2 class="page-title" style="margin-top:10px">دستگاه‌های تو</h2><p class="page-sub">هر دستگاه جدید با لینک اختصاصی ارسال‌شده به ایمیل اصلی تأیید می‌شود. دستگاه‌های تأییدشده دسترسی یکسان دارند و تا زمان لغو دستی، معتبر می‌مانند.</p>
+        <div class="callout">🔐 <strong>کنترل دسترسی:</strong> تأیید از طریق ایمیل مالک انجام می‌شود؛ هر دستگاه مجاز می‌تواند دسترسی دستگاه دیگری را لغو کند. لینک تأیید کوتاه‌عمر و یک‌بارمصرف است.</div>
         <div class="section-head" style="margin-top:24px"><div><h3>درخواست‌های تازه</h3><p>دستگاه‌هایی که منتظر اجازه‌اند</p></div><span id="requestCount" class="count">۰ درخواست</span></div>
         <div id="pendingDevices" class="device-list"><div class="empty">در حال بررسی درخواست‌ها…</div></div>
         <div class="section-head"><div><h3>دستگاه‌های مجاز</h3><p>دسترسی‌های فعال حساب تو</p></div><span id="trustedCount" class="count">۰ دستگاه</span></div>
         <div id="trustedDevices" class="device-list"><div class="empty">در حال بارگذاری…</div></div>
+        <div class="section-head"><div><h3>دستگاه‌های لغوشده</h3><p>سوابق دستگاه‌هایی که دیگر دسترسی ندارند</p></div></div>
+        <div id="revokedDevices" class="device-list"></div>
+      </section>
+
+      <section id="trashPage" class="page hidden">
+        <div class="eyebrow">RECYCLE BIN</div><h2 class="page-title" style="margin-top:10px">سطل زباله</h2>
+        <p class="page-sub">موارد حذف‌شده تا ۳۰ روز قابل بازیابی هستند؛ پس از آن به‌صورت خودکار برای همیشه پاک می‌شوند.</p>
+        <div id="trashList" class="items"><div class="empty">در حال بارگذاری…</div></div>
+      </section>
+
+      <section id="activityPage" class="page hidden">
+        <div class="eyebrow">ACTIVITY & SHARES</div><h2 class="page-title" style="margin-top:10px">فعالیت‌ها و لینک‌ها</h2>
+        <p class="page-sub">تاریخچه فعالیت دستگاه‌ها و مدیریت لینک‌های اشتراک‌گذاری موقت.</p>
+        <div class="section-head"><div><h3>لینک‌های اشتراک‌گذاری</h3><p>لینک‌های فعال را هر زمان خواستی لغو کن</p></div></div>
+        <div id="shareList" class="device-list"><div class="empty">در حال بارگذاری…</div></div>
+        <div class="section-head"><div><h3>تاریخچه فعالیت</h3><p>آخرین تغییرات در فضای QuickDrop</p></div></div>
+        <div id="activityList" class="device-list"><div class="empty">در حال بارگذاری…</div></div>
       </section>
 
       <section id="settingsPage" class="page hidden">
@@ -377,9 +412,11 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
         <div class="settings-grid">
           <div class="panel setting"><div><strong>صداهای رابط</strong><span>بازخورد صوتی کوتاه هنگام ارسال و انجام کارها</span></div><input id="soundToggle" class="toggle" type="checkbox" aria-label="فعال‌سازی صدا"></div>
           <div class="panel setting"><div><strong>نصب QuickDrop</strong><span>مثل یک برنامه‌ی مستقل روی گوشی یا لپ‌تاپ</span></div><button id="installSettings" class="btn btn-soft">نصب برنامه</button></div>
-          <div class="panel setting"><div><strong>دستگاه فعلی</strong><span id="currentDeviceLabel">در حال تشخیص…</span></div><span class="device-status primary">تأییدشده</span></div>
+          <div class="panel setting"><div><strong>دستگاه فعلی</strong><span id="currentDeviceLabel">در حال تشخیص…</span></div><button id="renameDevice" class="btn btn-soft">تغییر نام</button></div>
+          <div class="panel setting"><div><strong>اعلان‌های دستگاه‌ها</strong><span>وقتی دستگاه دیگری فایلی می‌فرستد یا تغییری ایجاد می‌کند، باخبر شو.</span></div><button id="enableNotifications" class="btn btn-soft">فعال‌سازی اعلان</button></div>
           <div class="panel setting"><div><strong>حساب</strong><span id="accountLabel">حساب واردشده</span></div><button id="logout" class="btn btn-danger">خروج</button></div>
         </div>
+        <div class="panel info-card" style="margin-top:16px"><h3>حریم خصوصی اعلان‌ها</h3><p>اعلان‌ها فقط روی همین مرورگر نمایش داده می‌شوند. محتوای فایل‌ها یا متن‌های خصوصی در اعلان نمایش داده نمی‌شود.</p></div>
         <div class="panel info-card" style="margin-top:16px"><h3>نصب روی دستگاه‌ها</h3><p>در Chrome یا Edge از دکمه‌ی «نصب» استفاده کن. در iPhone یا iPad، منوی Share مرورگر را باز کن و «Add to Home Screen» را بزن. بعد از نصب، QuickDrop مثل یک برنامه‌ی جدا باز می‌شود.</p></div>
       </section>
     </main>
@@ -390,7 +427,9 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
 <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
 <div id="modalHost"></div>
 
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0"></script>
+<script src="https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"></script>
 <script>
 (() => {
   "use strict";
