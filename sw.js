@@ -1,7 +1,7 @@
 const CACHE = "quickdrop-shell-v5";
 const LIBS = [
   "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0",
-  "https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/dist/tus.min.js",
+  "https://cdn.jsdelivr.net/npm/tus-js-client@4.3.1/lib.es5/browser/index.min.js",
   "https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js"
 ];
 const CORE = ["./", "./index.html", "./share.html", "./email-confirm.html", "./manifest.webmanifest", "./icon.svg"];
