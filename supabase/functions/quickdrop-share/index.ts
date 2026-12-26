@@ -42,6 +42,7 @@ Deno.serve(async (req: Request) => {
     .eq("id", share.item_id).eq("user_id", share.user_id).maybeSingle();
   if (!item || item.deleted_at) return json({ error: "This item is no longer available." }, 404);
   await admin.from("quickdrop_shares").update({ access_count: Number(share.access_count || 0) + 1 }).eq("id", id);
+  await admin.from("quickdrop_activity").insert({ user_id: share.user_id, device_id: null, action: "share_accessed", item_id: item.id, metadata: { share_id: id } });
   if (item.kind === "text") {
     return json({ kind: "text", title: (String(item.text_content || "").split("\n")[0] || "Shared text").slice(0, 100), text: item.text_content, expires_at: share.expires_at });
   }
