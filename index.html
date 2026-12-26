@@ -1251,7 +1251,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   $("installSettings").addEventListener("click", installApp);
   $("logout").addEventListener("click", logout);
   $("waitingLogout").addEventListener("click", logout);
-  $("checkApproval").addEventListener("click", async () => { try { const s = await rawApi("device/status"); if (s.status === "approved") enterWorkspace(); else toast("هنوز لینک ایمیل تأیید نشده است."); } catch (e) { toast(e.message); } });
+  $("checkApproval").addEventListener("click", async () => { try { const s = await rawApi("device/status"); if (s.status === "approved") enterWorkspace(); else toast("این دستگاه هنوز تأیید نشده است؛ QR را با دستگاه مورداعتماد اسکن کن."); } catch (e) { toast(e.message); } });
   $("requestAgain").addEventListener("click", requestAgain);
   $("soundToggle").addEventListener("change", e => { audioEnabled = e.target.checked; localStorage.setItem("qd-sound", audioEnabled ? "on" : "off"); sound("success"); toast(audioEnabled ? "صدا فعال شد." : "صدا خاموش شد."); });
   $("enableNotifications").addEventListener("click", async () => {
