@@ -22,19 +22,22 @@ Deno.serve(async (req: Request) => {
   const unique = new Map<string, { id: string; file_path: string | null }>();
   for (const row of [...(expiredResult.data ?? []), ...(trashResult.data ?? [])]) unique.set(row.id, row);
   const expired = [...unique.values()];
-  if (!expired.length) return Response.json({ deleted: 0 });
-  const paths = expired.filter((x) => x.file_path).map((x) => x.file_path!);
-  if (paths.length) {
-    const { error: storageError } = await admin.storage.from("quickdrop-files").remove(paths);
-    if (storageError) return Response.json({ error: storageError.message }, { status: 500 });
+  if (expired.length) {
+    const paths = expired.filter((x) => x.file_path).map((x) => x.file_path!);
+    if (paths.length) {
+      const { error: storageError } = await admin.storage.from("quickdrop-files").remove(paths);
+      if (storageError) return Response.json({ error: storageError.message }, { status: 500 });
+    }
+    const { error: deleteError } = await admin.from("items").delete().in("id", expired.map((x) => x.id));
+    if (deleteError) return Response.json({ error: deleteError.message }, { status: 500 });
   }
-  const { error: deleteError } = await admin.from("items").delete().in("id", expired.map((x) => x.id));
-  if (deleteError) return Response.json({ error: deleteError.message }, { status: 500 });
   const retentionCutoff = new Date(Date.now() - 30 * 86400000).toISOString();
-  await Promise.all([
+  const [approvalsCleanup, sharesCleanup, activityCleanup] = await Promise.all([
     admin.from("quickdrop_email_approvals").delete().lt("created_at", new Date(Date.now() - 86400000).toISOString()),
     admin.from("quickdrop_shares").delete().or("expires_at.lt." + retentionCutoff + ",revoked_at.lt." + retentionCutoff),
     admin.from("quickdrop_activity").delete().lt("created_at", new Date(Date.now() - 180 * 86400000).toISOString())
   ]);
+  const cleanupError = approvalsCleanup.error || sharesCleanup.error || activityCleanup.error;
+  if (cleanupError) return Response.json({ error: cleanupError.message, deleted: expired.length }, { status: 500 });
   return Response.json({ deleted: expired.length });
 });
