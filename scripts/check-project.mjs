@@ -25,7 +25,7 @@ for (const file of [
   "supabase/functions/quickdrop-api/index.ts",
   "supabase/functions/quickdrop-share/index.ts",
   "supabase/functions/quickdrop-cleanup/index.ts",
-  "supabase/migrations/20261226090000_quickdrop_library_devices_activity_sharing.sql"
+  "supabase/migrations/20261226051115_quickdrop_library_devices_activity_sharing.sql"
 ]) {
   readFileSync(file);
 }
