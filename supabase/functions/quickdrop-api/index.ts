@@ -261,7 +261,11 @@ Deno.serve(async (req: Request) => {
     let expiresAt: string | null;
     try { expiresAt = expiry(body.expiry_hours); } catch { return fail("Invalid expiry option."); }
     const fileName = safeName(body.file_name);
-    const path = user.id + "/" + crypto.randomUUID() + "/" + fileName;
+    const resumePath = String(body.resume_path ?? "");
+    const safeResume = resumePath.startsWith(user.id + "/") &&
+      resumePath.length <= 512 &&
+      !resumePath.split("/").some((part) => !part || part === "." || part === "..");
+    const path = safeResume ? resumePath : user.id + "/" + crypto.randomUUID() + "/" + fileName;
     const { data, error } = await admin.storage.from(BUCKET).createSignedUploadUrl(path, { upsert: true });
     if (error || !data?.token) return fail("Could not prepare the upload.", 500);
     return json({ path, token: data.token, file_name: fileName, file_size: size, mime_type: String(body.mime_type ?? "application/octet-stream").slice(0, 120), expires_at: expiresAt });
