@@ -651,7 +651,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     setPage("transferPage");
     loadFolders(); loadItems(); loadDevices(); loadActivity();
     clearInterval(pollTimer);
-    pollTimer = setInterval(() => { loadItems(); loadDevices(); loadActivity(); }, 15000);
+    pollTimer = setInterval(async () => {
+      try { await rawApi("device/status"); } catch (e) { if (/not recognized|revoked|not registered/i.test(e.message)) { lockRevokedDevice(); return; } }
+      loadItems(); loadDevices(); loadActivity();
+    }, 15000);
   }
   function setPage(page) {
     ["transferPage","devicesPage","trashPage","activityPage","settingsPage"].forEach(id => $(id).classList.toggle("hidden", id !== page));
@@ -661,6 +664,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     if (page === "trashPage") loadTrash();
     if (page === "activityPage") loadActivity();
   }
+  function lockRevokedDevice() {
+    clearInterval(pollTimer);
+    localItems = []; selectedIds.clear(); renderItems();
+    waitingMode(true);
+    toast("دسترسی این دستگاه لغو شده است.");
+  }
   async function loadItems() {
     if (!device || !session) return;
     try {
@@ -669,7 +678,10 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       const availableIds = new Set(localItems.map(it => String(it.id)));
       selectedIds.forEach(id => { if (!availableIds.has(id)) selectedIds.delete(id); });
       renderItems();
-    } catch (e) { $("itemsList").innerHTML = '<div class="empty">بارگذاری انجام نشد: ' + escapeHtml(e.message) + '</div>'; }
+    } catch (e) {
+      if (/not recognized|revoked|not registered/i.test(e.message)) lockRevokedDevice();
+      else $("itemsList").innerHTML = '<div class="empty">بارگذاری انجام نشد: ' + escapeHtml(e.message) + '</div>';
+    }
   }
   function formatTime(s) {
     try { return new Intl.DateTimeFormat("fa-IR", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }).format(new Date(s)); }
@@ -1117,7 +1129,12 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   $("modalHost").addEventListener("click", e => { if (e.target.classList.contains("modal-backdrop")) $("modalHost").innerHTML = ""; });
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; });
   window.addEventListener("appinstalled", () => { toast("QuickDrop نصب شد ✦"); installPrompt = null; });
-  document.addEventListener("visibilitychange", () => { if (!document.hidden && session && device && !$("workspace").classList.contains("hidden")) { loadItems(); loadDevices(); loadActivity(); } });
+  document.addEventListener("visibilitychange", async () => {
+    if (!document.hidden && session && device && !$("workspace").classList.contains("hidden")) {
+      try { await rawApi("device/status"); } catch (e) { if (/not recognized|revoked|not registered/i.test(e.message)) { lockRevokedDevice(); return; } }
+      loadItems(); loadDevices(); loadActivity();
+    }
+  });
   if ("serviceWorker" in navigator) window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
 
   (async () => {
