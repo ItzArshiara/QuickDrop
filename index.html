@@ -437,9 +437,14 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   const SUPABASE_KEY = "sb_publishable_qG1xL8mwHgPW2mwLump8nA_G7gAk8_J";
   const API_URL = SUPABASE_URL + "/functions/v1/quickdrop-api";
   const BUCKET = "quickdrop-files";
+  const PROJECT_REF = "uszljwhvuvkowdecoxmi";
+  const TUS_ENDPOINT = "https://" + PROJECT_REF + ".storage.supabase.co/storage/v1/upload/resumable";
+  const SHARE_API = SUPABASE_URL + "/functions/v1/quickdrop-share";
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
   const $ = (id) => document.getElementById(id);
   let session = null, device = null, localItems = [], pollTimer = null, installPrompt = null, busy = false;
+  let activeUpload = null, uploadPaused = false, uploadCancelled = false, uploadQueueBusy = false, currentUploadReject = null;
+  let emailApprovalBusy = false, notificationsPrimed = false;
   let audioEnabled = localStorage.getItem("qd-sound") === "on";
   const fa = new Intl.NumberFormat("fa-IR");
   const glyphs = {
@@ -577,11 +582,22 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     busy = true; session = nextSession;
     showOnly("waitingView");
     try {
+      const approvalParam = new URLSearchParams(location.search).get("qd_approval");
+      if (approvalParam) {
+        const [approvalId, approvalToken] = approvalParam.split(".");
+        if (approvalId && approvalToken) {
+          const response = await fetch(API_URL, { method: "POST", headers: { "Content-Type": "application/json", "apikey": SUPABASE_KEY, "Authorization": "Bearer " + nextSession.access_token }, body: JSON.stringify({ action: "device/email-approval/confirm", approval_id: approvalId, token: approvalToken }), cache: "no-store" });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok) throw new Error(result.error || "تأیید ایمیلی انجام نشد.");
+          const cleanUrl = new URL(location.href); cleanUrl.searchParams.delete("qd_approval"); history.replaceState({}, "", cleanUrl.pathname + cleanUrl.search + cleanUrl.hash);
+          toast("دستگاه با لینک ایمیل تأیید شد ✦"); sound("success");
+        }
+      }
       if (!device) device = await secureGet("device");
       const state = await signInDevice();
       device = await secureGet("device");
       if (state.status === "approved") { enterWorkspace(); }
-      else if (state.status === "pending") { waitingMode(false); startWaitingPoll(); }
+      else if (state.status === "pending") { waitingMode(false); startWaitingPoll(); requestEmailApproval(false); }
       else { waitingMode(true); }
     } catch (e) {
       $("waitingTitle").textContent = "ورود کامل نشد";
@@ -592,8 +608,23 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   function waitingMode(revoked) {
     showOnly("waitingView");
     $("waitingTitle").textContent = revoked ? "این دستگاه تأیید نشده" : "در انتظار تأیید دستگاه";
-    $("waitingText").textContent = revoked ? "این دستگاه قبلاً رد شده یا دسترسی آن لغو شده است. می‌توانی درخواست تازه‌ای بفرستی." : "درخواست دسترسی این دستگاه ارسال شد. تا زمان تأیید، هیچ فایل یا متنی در دسترس این دستگاه نیست.";
+    $("waitingText").textContent = revoked ? "این دستگاه قبلاً لغو شده است. می‌توانی یک درخواست تازه بسازی." : "لینک تأیید مخصوص این دستگاه به ایمیل اصلی حساب فرستاده می‌شود. بعد از تأیید لینک، دسترسی کامل فعال خواهد شد.";
     $("requestAgain").classList.toggle("hidden", !revoked);
+  }
+  async function requestEmailApproval(showMessage = true) {
+    if (emailApprovalBusy || !session?.user?.email || !device) return;
+    emailApprovalBusy = true;
+    try {
+      const challenge = await rawApi("device/email-approval/request");
+      const redirect = new URL(window.location.href);
+      redirect.searchParams.set("qd_approval", challenge.approval_id + "." + challenge.token);
+      redirect.hash = "";
+      const { error } = await sb.auth.signInWithOtp({ email: session.user.email, options: { emailRedirectTo: redirect.toString(), shouldCreateUser: false } });
+      if (error) throw error;
+      if (showMessage) toast("لینک تأیید به ایمیل اصلی ارسال شد. ایمیلت را بررسی کن.");
+      $("waitingText").textContent = "لینک اختصاصی تأیید به ایمیل اصلی‌ات ارسال شد. آن را باز کن و روی تأیید بزن؛ این لینک ۱۵ دقیقه اعتبار دارد.";
+    } catch (e) { toast(e.message || "ارسال ایمیل تأیید ناموفق بود."); }
+    finally { emailApprovalBusy = false; }
   }
   function startWaitingPoll() {
     clearInterval(pollTimer);
@@ -615,23 +646,25 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     $("soundToggle").checked = audioEnabled;
     $("currentDeviceLabel").textContent = device?.label || "دستگاه فعلی";
     $("accountLabel").textContent = session?.user?.email || "حساب QuickDrop";
-    const primary = device?.label || "این دستگاه";
-    $("primarySummary").textContent = "دستگاه فعلی: " + primary + ". تأیید دستگاه‌های جدید از بخش «دستگاه‌ها» انجام می‌شود.";
+    const currentLabel = device?.label || "این دستگاه";
+    $("primarySummary").textContent = "این دستگاه به‌عنوان دستگاه مورداعتماد ثبت شده است. دستگاه‌های جدید از طریق ایمیل اصلی تأیید می‌شوند.";
     setPage("transferPage");
-    loadItems(); loadDevices();
+    loadFolders(); loadItems(); loadDevices(); loadActivity();
     clearInterval(pollTimer);
-    pollTimer = setInterval(() => { loadItems(); loadDevices(); }, 6500);
+    pollTimer = setInterval(() => { loadItems(); loadDevices(); loadActivity(); }, 15000);
   }
   function setPage(page) {
-    ["transferPage","devicesPage","settingsPage"].forEach(id => $(id).classList.toggle("hidden", id !== page));
+    ["transferPage","devicesPage","trashPage","activityPage","settingsPage"].forEach(id => $(id).classList.toggle("hidden", id !== page));
     document.querySelectorAll(".nav button").forEach(b => b.classList.toggle("active", b.dataset.page === page));
     window.scrollTo({ top: 0, behavior: "smooth" });
     if (page === "devicesPage") loadDevices();
+    if (page === "trashPage") loadTrash();
+    if (page === "activityPage") loadActivity();
   }
   async function loadItems() {
     if (!device || !session) return;
     try {
-      const result = await rawApi("items/list");
+      const result = await rawApi("items/list", { folder_path: $("browseFolder")?.value || "" });
       localItems = result.items || [];
       const availableIds = new Set(localItems.map(it => String(it.id)));
       selectedIds.forEach(id => { if (!availableIds.has(id)) selectedIds.delete(id); });
@@ -684,7 +717,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     $("itemsList").innerHTML = rows.map((it, i) => {
       const isText = it.kind === "text";
       const title = isText ? String(it.text_content || "").split("\n")[0].slice(0, 100) : (it.file_name || "فایل");
-      const meta = isText ? "متن" : formatSize(it.file_size);
+      const meta = (isText ? "متن" : formatSize(it.file_size)) + (it.folder_path ? ' <span class="folder-tag">' + escapeHtml(it.folder_path) + '</span>' : "");
       const expires = it.expires_at ? " · حذف " + formatTime(it.expires_at) : " · بدون انقضا";
       const checked = selectedIds.has(String(it.id));
       return '<article class="item ' + (checked ? 'selected' : '') + '" style="animation-delay:' + Math.min(i * 25, 220) + 'ms">' +
@@ -692,7 +725,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
         '<div class="item-icon">' + (isText ? glyphs.text : glyphs.file) + '</div><div class="item-info"><strong title="' + escapeHtml(title) + '">' + escapeHtml(title || "بدون عنوان") + '</strong><span>' + meta + ' · ' + formatTime(it.created_at) + expires + '</span></div><div class="item-actions">' +
         '<button class="item-preview" data-action="preview" data-id="' + escapeHtml(it.id) + '">پیش‌نمایش</button>' +
         (isText ? '<button class="icon-btn" data-action="copy" data-id="' + escapeHtml(it.id) + '" title="کپی متن" aria-label="کپی متن">' + glyphs.copy + '</button>' : '<button class="icon-btn" data-action="download" data-id="' + escapeHtml(it.id) + '" title="دریافت فایل" aria-label="دریافت فایل">' + glyphs.download + '</button>') +
-        '<button class="icon-btn" data-action="delete" data-id="' + escapeHtml(it.id) + '" title="حذف" aria-label="حذف">' + glyphs.trash + '</button></div></article>';
+        '<button class="icon-btn" data-action="share" data-id="' + escapeHtml(it.id) + '" title="اشتراک‌گذاری موقت" aria-label="اشتراک‌گذاری">↗</button><button class="icon-btn" data-action="move" data-id="' + escapeHtml(it.id) + '" title="انتقال به پوشه" aria-label="انتقال به پوشه">▣</button>' +
+        '<button class="icon-btn" data-action="delete" data-id="' + escapeHtml(it.id) + '" title="انتقال به سطل زباله" aria-label="حذف">' + glyphs.trash + '</button></div></article>';
     }).join("");
     updateBulkBar();
   }
@@ -703,20 +737,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       const list = result.devices || [];
       const pending = list.filter(d => d.status === "pending");
       const trusted = list.filter(d => d.status === "approved");
+      const revoked = list.filter(d => d.status === "revoked");
       $("requestCount").textContent = fa.format(pending.length) + " درخواست";
       $("trustedCount").textContent = fa.format(trusted.length) + " دستگاه";
-      $("pendingBadge").classList.toggle("hidden", pending.length === 0 || !device.isPrimary);
+      $("pendingBadge").classList.toggle("hidden", pending.length === 0);
       $("pendingDevices").innerHTML = pending.length ? pending.map(d =>
-        '<div class="device-row"><div class="device-glyph">' + glyphs.laptop + '</div><div class="device-data"><strong>' + escapeHtml(d.label) + '</strong><span>' + escapeHtml(d.platform) + ' · درخواست ' + formatTime(d.created_at) + '</span></div><span class="device-status pending">در انتظار</span>' +
-        (device.isPrimary ? '<div class="device-actions"><button class="btn btn-primary" data-device-action="approve" data-id="' + d.id + '">تأیید</button><button class="btn btn-danger" data-device-action="deny" data-id="' + d.id + '">رد</button></div>' : '') + '</div>'
-      ).join("") : '<div class="empty">در حال حاضر درخواست تازه‌ای وجود ندارد.</div>';
+        '<div class="device-row"><div class="device-glyph">' + glyphs.laptop + '</div><div class="device-data"><strong>' + escapeHtml(d.label) + '</strong><span>' + escapeHtml(d.platform) + ' · درخواست ' + formatTime(d.created_at) + '</span></div><span class="device-status pending">منتظر تأیید ایمیل</span></div>'
+      ).join("") : '<div class="empty">درخواست تأییدنشده‌ای وجود ندارد.</div>';
       $("trustedDevices").innerHTML = trusted.length ? trusted.map(d => {
         const isCurrent = d.id === device.id;
         const main = d.is_primary;
         return '<div class="device-row"><div class="device-glyph">' + (/phone|android|apple/i.test(d.label) ? glyphs.phone : glyphs.laptop) + '</div><div class="device-data"><strong>' + escapeHtml(d.label) + (isCurrent ? ' <span style="color:#82d8c8;font-size:9px">· این دستگاه</span>' : '') + '</strong><span>' + escapeHtml(d.platform) + ' · آخرین فعالیت ' + (d.last_seen_at ? formatTime(d.last_seen_at) : "نامشخص") + '</span></div>' +
-          (main ? '<span class="device-status primary">دستگاه اصلی</span>' : '<span class="device-status">مجاز</span>') +
-          (device.isPrimary && !main && !isCurrent ? '<button class="btn btn-danger" data-device-action="revoke" data-id="' + d.id + '">لغو دسترسی</button>' : '') + '</div>';
+          '<span class="device-status">دسترسی کامل</span>' +
+          (!isCurrent ? '<button class="btn btn-danger" data-device-action="revoke" data-id="' + d.id + '">لغو دسترسی</button>' : '') + '</div>';
       }).join("") : '<div class="empty">هنوز دستگاه تأییدشده‌ای وجود ندارد.</div>';
+      $("revokedDevices").innerHTML = revoked.length ? revoked.map(d => '<div class="device-row revoked"><div class="device-glyph">' + glyphs.laptop + '</div><div class="device-data"><strong>' + escapeHtml(d.label) + '</strong><span>' + escapeHtml(d.platform) + ' · ثبت ' + formatTime(d.created_at) + '</span></div><span class="device-status pending">لغوشده</span></div>').join("") : '<div class="empty">دستگاه لغوشده‌ای ثبت نشده است.</div>';
     } catch (e) {
       $("pendingDevices").innerHTML = '<div class="empty">بارگذاری دستگاه‌ها ناموفق بود: ' + escapeHtml(e.message) + '</div>';
     }
@@ -728,19 +763,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   }
   async function deviceAction(action, id) {
     try {
-      if (action === "approve") {
-        const list = await rawApi("devices/list");
-        const target = (list.devices || []).find(d => d.id === id);
-        if (!target || !target.approval_nonce) throw new Error("این درخواست در دسترس نیست.");
-        const message = new TextEncoder().encode("approve|" + id + "|" + target.approval_nonce);
-        const sig = await crypto.subtle.sign({ name: "ECDSA", hash: "SHA-256" }, device.privateKey, message);
-        await rawApi("devices/approve", { target_id: id, nonce: target.approval_nonce, signature: toB64Url(new Uint8Array(sig)) });
-        toast("دستگاه با موفقیت تأیید شد."); sound("success");
-      } else if (action === "deny") {
-        await rawApi("devices/deny", { target_id: id });
-        toast("درخواست رد شد."); sound("tap");
-      } else if (action === "revoke") {
-        const yes = await askConfirm("لغو دسترسی دستگاه", "این دستگاه دیگر نمی‌تواند فایل‌ها و متن‌های QuickDrop را ببیند. ادامه می‌دهی؟");
+      if (action === "revoke") {
+        const yes = await askConfirm("لغو دسترسی دستگاه", "این دستگاه دیگر به فایل‌ها و متن‌های QuickDrop دسترسی نخواهد داشت. ادامه می‌دهی؟");
         if (!yes) return;
         await rawApi("devices/revoke", { target_id: id });
         toast("دسترسی دستگاه لغو شد."); sound("success");
@@ -761,7 +785,7 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     if (!text.trim()) { toast("اول متنت را بنویس."); return; }
     try {
       $("sendText").disabled = true;
-      await rawApi("items/add-text", { text, expiry_hours: expiryHours("textExpiry") });
+      await rawApi("items/add-text", { text, expiry_hours: expiryHours("textExpiry"), folder_path: $("textFolder").value });
       $("textInput").value = "";
       toast("متن ارسال شد ✦"); sound("success"); await loadItems();
     } catch (e) { toast(e.message || "ارسال متن ناموفق بود."); sound("error"); }
@@ -773,52 +797,104 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     $("uploadProgressValue").textContent = fa.format(Math.round(percent)) + "٪";
     $("uploadProgressBar").style.width = Math.max(0,Math.min(100,percent)) + "%";
   }
-  function xhrSignedUpload(ticket, file) {
-    return new Promise((resolve,reject) => {
-      const path = String(ticket.path || "").split("/").map(encodeURIComponent).join("/");
-      const url = SUPABASE_URL + "/storage/v1/object/upload/sign/" + encodeURIComponent(BUCKET) + "/" + path + "?token=" + encodeURIComponent(ticket.token);
-      const body = new FormData();
-      body.append("cacheControl","3600");
-      body.append("",file,file.name);
-      const xhr = new XMLHttpRequest();
-      xhr.open("PUT",url,true);
-      xhr.setRequestHeader("apikey",SUPABASE_KEY);
-      xhr.setRequestHeader("Authorization","Bearer "+session.access_token);
-      xhr.setRequestHeader("x-upsert","false");
-      xhr.setRequestHeader("cache-control","max-age=3600");
-      xhr.upload.onprogress = e => { if(e.lengthComputable) setUploadProgress(file.name,e.loaded/e.total*100); };
-      xhr.onload = () => {
-        if(xhr.status>=200 && xhr.status<300) resolve();
-        else { let message="آپلود فایل ناموفق بود."; try{message=JSON.parse(xhr.responseText).message||JSON.parse(xhr.responseText).error||message;}catch{} reject(new Error(message)); }
-      };
-      xhr.onerror = () => reject(new Error("ارتباط هنگام آپلود قطع شد."));
-      xhr.onabort = () => reject(new Error("آپلود لغو شد."));
-      xhr.send(body);
+  async function fileHash(file) {
+    const bytes = await file.arrayBuffer();
+    const digest = await crypto.subtle.digest("SHA-256", bytes);
+    return Array.from(new Uint8Array(digest)).map(b => b.toString(16).padStart(2, "0")).join("");
+  }
+  function resumableUpload(ticket, file) {
+    return new Promise(async (resolve, reject) => {
+      if (!window.tus?.Upload) { reject(new Error("کتابخانه آپلود قابل ادامه بارگذاری نشد؛ صفحه را تازه‌سازی کن.")); return; }
+      let settled = false;
+      currentUploadReject = error => { if (!settled) { settled = true; reject(error); } };
+      uploadPaused = false; uploadCancelled = false;
+      const upload = new tus.Upload(file, {
+        endpoint: TUS_ENDPOINT,
+        retryDelays: [0, 1000, 3000, 5000, 10000, 20000],
+        chunkSize: 6 * 1024 * 1024,
+        headers: { apikey: SUPABASE_KEY, Authorization: "Bearer " + session.access_token, "x-signature": ticket.token },
+        metadata: { bucketName: BUCKET, objectName: ticket.path, contentType: file.type || "application/octet-stream", cacheControl: "3600" },
+        storeFingerprintForResuming: true,
+        removeFingerprintOnSuccess: true,
+        onError: error => { if (uploadPaused || uploadCancelled) return; if (!settled) { settled = true; reject(error); } },
+        onProgress: (sent, total) => setUploadProgress(file.name + " · " + formatSize(sent) + " از " + formatSize(total), total ? sent / total * 100 : 0),
+        onSuccess: () => { if (uploadCancelled) return; if (!settled) { settled = true; resolve(); } }
+      });
+      activeUpload = upload;
+      try {
+        const previous = await upload.findPreviousUploads();
+        if (previous.length) {
+          const resumable = previous.find(p => p.metadata?.objectName === ticket.path) || previous[0];
+          if (resumable.metadata?.objectName) ticket.path = resumable.metadata.objectName;
+          upload.resumeFromPreviousUpload(resumable);
+        }
+        upload.start();
+      } catch (error) { if (!settled) { settled = true; reject(error); } }
     });
   }
   async function uploadFile(file) {
     if (!file) return false;
     if (file.size > 100 * 1024 * 1024) { toast("حجم فایل «"+file.name+"» بیشتر از ۱۰۰ مگابایت است."); return false; }
     try {
-      setUploadProgress("آماده‌سازی: "+file.name,0);
-      const ticket = await rawApi("items/upload-ticket", { file_name: file.name, file_size: file.size, mime_type: file.type || "application/octet-stream", expiry_hours: expiryHours("fileExpiry") });
-      await xhrSignedUpload(ticket,file);
-      setUploadProgress("ثبت فایل: "+file.name,100);
-      await rawApi("items/register-file", { path: ticket.path, file_name: ticket.file_name, file_size: file.size, mime_type: file.type || "application/octet-stream", expires_at: ticket.expires_at });
+      setUploadProgress("بررسی فایل: " + file.name, 0);
+      const hash = await fileHash(file);
+      const duplicate = await rawApi("items/check-duplicate", { content_hash: hash });
+      if (duplicate.duplicate) {
+        const yes = await askConfirm("این فایل قبلاً ارسال شده", "«" + (duplicate.item.file_name || file.name) + "» قبلاً در QuickDrop وجود دارد. با این حال دوباره آپلود شود؟");
+        if (!yes) return false;
+      }
+      const folderPath = $("fileFolder").value || "";
+      const ticketKey = "upload-ticket:" + hash + ":" + folderPath;
+      let ticket = await secureGet(ticketKey);
+      if (!ticket || !ticket.path || !ticket.token) {
+        ticket = await rawApi("items/upload-ticket", { file_name: file.name, file_size: file.size, mime_type: file.type || "application/octet-stream", expiry_hours: expiryHours("fileExpiry") });
+        await secureSet(ticketKey, ticket);
+      }
+      setUploadProgress("آپلود ادامه‌پذیر: " + file.name, 0);
+      await resumableUpload(ticket, file);
+      setUploadProgress("ثبت فایل: " + file.name, 100);
+      await rawApi("items/register-file", { path: ticket.path, file_name: ticket.file_name, file_size: file.size, mime_type: file.type || "application/octet-stream", expires_at: ticket.expires_at, folder_path: folderPath, content_hash: hash });
+      await secureDelete(ticketKey);
       toast("«"+file.name+"» ارسال شد."); sound("success"); return true;
     } catch (e) { toast(e.message || "آپلود فایل ناموفق بود."); sound("error"); return false; }
+    finally { activeUpload = null; currentUploadReject = null; uploadPaused = false; uploadCancelled = false; $("pauseUpload").classList.remove("hidden"); $("resumeUpload").classList.add("hidden"); }
   }
   async function uploadFiles(files) {
+    if (uploadQueueBusy) { toast("یک صف انتقال در حال اجراست."); return; }
     const queue = Array.from(files || []);
     if (!queue.length) return;
+    uploadQueueBusy = true;
     let done=0, failed=0;
-    for (const file of queue) {
-      const ok=await uploadFile(file);
-      if(ok) done++; else failed++;
+    try {
+      for (const file of queue) {
+        const ok = await uploadFile(file);
+        if (ok) done++; else failed++;
+      }
+      await loadItems();
+      if (queue.length > 1) toast(fa.format(done) + " فایل ارسال شد" + (failed ? " · " + fa.format(failed) + " ناموفق" : ""));
+    } finally {
+      uploadQueueBusy = false;
+      setTimeout(() => { $("uploadProgress").hidden = true; $("uploadProgressBar").style.width = "0%"; }, 1800);
     }
-    await loadItems();
-    if(queue.length>1) toast(fa.format(done)+" فایل ارسال شد"+(failed?" · "+fa.format(failed)+" ناموفق":""));
-    setTimeout(()=>{$("uploadProgress").hidden=true;$("uploadProgressBar").style.width="0%"},1800);
+  }
+  async function pauseUpload() {
+    if (!activeUpload || uploadPaused) return;
+    uploadPaused = true;
+    await activeUpload.abort(false);
+    $("pauseUpload").classList.add("hidden"); $("resumeUpload").classList.remove("hidden");
+    $("uploadProgressLabel").textContent = "انتقال مکث شده؛ برای ادامه دکمه را بزن.";
+  }
+  function resumeUpload() {
+    if (!activeUpload || !uploadPaused) return;
+    uploadPaused = false; $("pauseUpload").classList.remove("hidden"); $("resumeUpload").classList.add("hidden");
+    activeUpload.start();
+  }
+  async function cancelUpload() {
+    if (!activeUpload) return;
+    uploadCancelled = true; uploadPaused = false;
+    try { await activeUpload.abort(true); } catch {}
+    currentUploadReject?.(new Error("آپلود لغو شد."));
+    activeUpload = null;
   }
   async function showPreview(item) {
     if(item.kind==="text"){
@@ -847,12 +923,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
         const result = await rawApi("items/download-ticket", { target_id: id });
         const a = document.createElement("a"); a.href = result.url; a.download = item.file_name || "download"; a.rel = "noopener"; document.body.appendChild(a); a.click(); a.remove();
         toast("دانلود شروع شد."); sound("success");
+      } else if (action === "share") {
+        await createShare(item);
+      } else if (action === "move") {
+        const folders = await rawApi("folders/list");
+        const options = ["(بدون پوشه)", ...(folders.folders || []).map(x => x.path)];
+        const choice = window.prompt("مسیر پوشه مقصد را وارد کن:\n" + options.join("\n"), item.folder_path || "");
+        if (choice === null) return;
+        await rawApi("items/move", { target_id: id, folder_path: choice === "(بدون پوشه)" ? "" : choice });
+        toast("مورد به پوشه منتقل شد."); await loadItems();
       } else if (action === "delete") {
-        const yes = await askConfirm("حذف این مورد؟", "این فایل یا متن برای همیشه از فضای QuickDrop پاک می‌شود.");
+        const yes = await askConfirm("انتقال به سطل زباله؟", "این مورد تا ۳۰ روز قابل بازیابی خواهد بود.");
         if (!yes) return;
         await rawApi("items/delete", { target_id: id });
         selectedIds.delete(String(id));
-        toast("مورد حذف شد."); sound("tap"); await loadItems();
+        toast("مورد به سطل زباله منتقل شد."); sound("tap"); await loadItems();
       }
     } catch (e) { toast(e.message || "عملیات ناموفق بود."); sound("error"); }
   }
@@ -866,6 +951,72 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       try{await rawApi("items/delete",{target_id:id});removed++;}catch(e){toast("بعضی موارد حذف نشدند: "+(e.message||"خطا"));}
     }
     selectedIds.clear(); await loadItems(); toast(fa.format(removed)+" مورد حذف شد."); sound(removed?"success":"error");
+  }
+  async function createShare(item) {
+    const hoursText = window.prompt("اعتبار لینک چند ساعت باشد؟ (۱، ۲۴ یا ۱۶۸)", "24");
+    if (hoursText === null) return;
+    const hours = Number(hoursText);
+    if (![1,24,168].includes(hours)) { toast("فقط ۱، ۲۴ یا ۱۶۸ ساعت مجاز است."); return; }
+    const result = await rawApi("shares/create", { target_id: item.id, expiry_hours: hours });
+    const url = new URL("./share.html", location.href);
+    url.searchParams.set("id", result.share_id); url.searchParams.set("token", result.token);
+    const link = url.toString();
+    $("modalHost").innerHTML = '<div class="modal-backdrop"><section class="modal"><h3>لینک اشتراک‌گذاری آماده شد</h3><p>این لینک فقط تا زمان تعیین‌شده فعال است. هرکس لینک را داشته باشد می‌تواند این مورد را ببیند یا دریافت کند.</p><input id="shareUrl" class="share-url" readonly value="' + escapeHtml(link) + '"><div id="shareQr" class="qr-host"></div><div class="modal-actions"><button id="copyShare" class="btn btn-soft">کپی لینک</button><button id="closeShare" class="btn btn-primary">بستن</button></div></section></div>';
+    $("copyShare").onclick = async () => { await navigator.clipboard.writeText(link); toast("لینک کپی شد."); };
+    $("closeShare").onclick = () => $("modalHost").innerHTML = "";
+    try { new QRCode($("shareQr"), { text: link, width: 190, height: 190, colorDark: "#0b1526", colorLight: "#ffffff", correctLevel: QRCode.CorrectLevel.M }); }
+    catch { $("shareQr").textContent = "QR در دسترس نیست؛ لینک را کپی کن."; }
+    sound("success");
+  }
+  async function loadFolders() {
+    try {
+      const result = await rawApi("folders/list");
+      const selects = ["fileFolder","textFolder","browseFolder"];
+      selects.forEach(id => {
+        const el = $(id); if (!el) return;
+        const current = el.value;
+        const first = id === "browseFolder" ? "همه‌ی پوشه‌ها" : "بدون پوشه";
+        el.innerHTML = '<option value="">' + first + '</option>' + (result.folders || []).map(folder => '<option value="' + escapeHtml(folder.path) + '">' + escapeHtml(folder.path) + '</option>').join("");
+        el.value = current;
+      });
+    } catch (e) { toast("پوشه‌ها بارگذاری نشدند: " + e.message); }
+  }
+  async function createFolder() {
+    const name = window.prompt("نام پوشه‌ی جدید را وارد کن:");
+    if (!name?.trim()) return;
+    try { await rawApi("folders/create", { name: name.trim() }); await loadFolders(); toast("پوشه ساخته شد."); }
+    catch (e) { toast(e.message || "ساخت پوشه ناموفق بود."); }
+  }
+  async function loadTrash() {
+    try {
+      const result = await rawApi("items/list-trash");
+      const rows = result.items || [];
+      $("trashList").innerHTML = rows.length ? rows.map(item => {
+        const title = item.kind === "text" ? String(item.text_content || "").split("\n")[0].slice(0,90) : item.file_name;
+        return '<article class="item"><div class="item-icon">' + (item.kind === "text" ? glyphs.text : glyphs.file) + '</div><div class="item-info"><strong>' + escapeHtml(title || "مورد حذف‌شده") + '</strong><span>حذف‌شده در ' + formatTime(item.deleted_at) + ' · پاک‌سازی خودکار ' + formatTime(item.purge_at) + '</span></div><div class="trash-actions"><button class="btn btn-soft" data-trash-action="restore" data-id="' + item.id + '">بازیابی</button><button class="btn btn-danger" data-trash-action="purge" data-id="' + item.id + '">حذف دائم</button></div></article>';
+      }).join("") : '<div class="empty">سطل زباله خالی است.</div>';
+    } catch (e) { $("trashList").innerHTML = '<div class="empty">بارگذاری سطل زباله ناموفق بود: ' + escapeHtml(e.message) + '</div>'; }
+  }
+  const activityNames = { text_sent: "متن ارسال شد", file_uploaded: "فایل آپلود شد", item_trashed: "مورد به سطل زباله منتقل شد", item_restored: "مورد بازیابی شد", item_deleted_permanently: "مورد برای همیشه حذف شد", device_approved_by_email: "دستگاه با ایمیل تأیید شد", device_revoked: "دسترسی دستگاه لغو شد", device_renamed: "نام دستگاه تغییر کرد", folder_created: "پوشه ساخته شد", item_moved: "مورد جابه‌جا شد", share_created: "لینک اشتراک‌گذاری ساخته شد" };
+  async function loadActivity() {
+    if (!device || !session) return;
+    try {
+      const [activityResult, shareResult] = await Promise.all([rawApi("activity/list"), rawApi("shares/list")]);
+      const rows = activityResult.activity || [];
+      $("activityList").innerHTML = rows.length ? rows.map(row => '<div class="activity-row"><div class="device-glyph">✦</div><div class="device-data"><strong>' + escapeHtml(activityNames[row.action] || row.action) + '</strong><span>' + formatTime(row.created_at) + (row.metadata?.file_name ? ' · ' + escapeHtml(row.metadata.file_name) : '') + '</span></div></div>').join("") : '<div class="empty">هنوز فعالیتی ثبت نشده است.</div>';
+      const shares = shareResult.shares || [];
+      $("shareList").innerHTML = shares.length ? shares.map(row => '<div class="device-row"><div class="device-glyph">↗</div><div class="device-data"><strong>' + escapeHtml(row.items?.file_name || (row.items?.kind === "text" ? "متن" : "مورد اشتراکی")) + '</strong><span>' + (row.revoked_at ? 'لغوشده' : 'اعتبار تا ' + formatTime(row.expires_at)) + ' · بازدید ' + fa.format(row.access_count || 0) + '</span></div>' + (!row.revoked_at && new Date(row.expires_at).getTime() > Date.now() ? '<button class="btn btn-danger" data-share-revoke="' + row.id + '">لغو لینک</button>' : '<span class="device-status pending">غیرفعال</span>') + '</div>').join("") : '<div class="empty">هنوز لینک اشتراک‌گذاری نساخته‌ای.</div>';
+      const newest = rows[0]?.id || "";
+      if (notificationsPrimed && newest) {
+        const last = localStorage.getItem("qd-last-activity") || "";
+        const fresh = rows.filter(row => row.id !== last && row.device_id && row.device_id !== device.id);
+        if (Notification.permission === "granted" && fresh.length) {
+          const row = fresh[0]; new Notification("فعالیت جدید در QuickDrop", { body: activityNames[row.action] || "یک تغییر جدید در فضای تو انجام شد.", icon: "./icon.svg" });
+        }
+      }
+      if (newest) localStorage.setItem("qd-last-activity", newest);
+      notificationsPrimed = true;
+    } catch (e) { $("activityList").innerHTML = '<div class="empty">تاریخچه بارگذاری نشد: ' + escapeHtml(e.message) + '</div>'; }
   }
   async function installApp() {
     if (installPrompt) {
@@ -902,6 +1053,28 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
     if (!error) sound("success");
   });
   $("sendText").addEventListener("click", sendText);
+  $("newFolder").addEventListener("click", createFolder);
+  $("browseFolder").addEventListener("change", loadItems);
+  $("pauseUpload").addEventListener("click", pauseUpload);
+  $("resumeUpload").addEventListener("click", resumeUpload);
+  $("cancelUpload").addEventListener("click", cancelUpload);
+  $("resendApproval").addEventListener("click", () => requestEmailApproval(true));
+  $("trashList").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-trash-action]"); if (!b) return;
+    const id = b.dataset.id, action = b.dataset.trashAction;
+    try {
+      if (action === "restore") { await rawApi("items/restore", { target_id: id }); toast("مورد بازیابی شد."); }
+      else { const yes = await askConfirm("حذف برای همیشه؟", "این عملیات قابل بازگشت نیست."); if (!yes) return; await rawApi("items/delete-permanent", { target_id: id }); toast("مورد برای همیشه حذف شد."); }
+      await loadTrash(); await loadItems();
+    } catch (err) { toast(err.message || "عملیات ناموفق بود."); }
+  });
+  $("activityList").addEventListener("click", () => {});
+  $("shareList").addEventListener("click", async e => {
+    const b = e.target.closest("button[data-share-revoke]"); if (!b) return;
+    const yes = await askConfirm("لغو لینک اشتراک‌گذاری؟", "پس از لغو، لینک دیگر قابل استفاده نخواهد بود."); if (!yes) return;
+    try { await rawApi("shares/revoke", { target_id: b.dataset.shareRevoke }); toast("لینک لغو شد."); await loadActivity(); }
+    catch (err) { toast(err.message || "لغو لینک ناموفق بود."); }
+  });
   $("textInput").addEventListener("keydown", e => { if ((e.ctrlKey || e.metaKey) && e.key === "Enter") sendText(); });
   $("chooseFile").addEventListener("click", () => $("fileInput").click());
   $("fileInput").addEventListener("change", e => { const files = e.target.files; if (files?.length) uploadFiles(files); e.target.value = ""; });
@@ -924,9 +1097,21 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
   $("installSettings").addEventListener("click", installApp);
   $("logout").addEventListener("click", logout);
   $("waitingLogout").addEventListener("click", logout);
-  $("checkApproval").addEventListener("click", async () => { try { const s = await rawApi("device/status"); if (s.status === "approved") enterWorkspace(); else toast("هنوز تأیید نشده؛ روی دستگاه اصلی بررسی کن."); } catch (e) { toast(e.message); } });
+  $("checkApproval").addEventListener("click", async () => { try { const s = await rawApi("device/status"); if (s.status === "approved") enterWorkspace(); else toast("هنوز لینک ایمیل تأیید نشده است."); } catch (e) { toast(e.message); } });
   $("requestAgain").addEventListener("click", requestAgain);
   $("soundToggle").addEventListener("change", e => { audioEnabled = e.target.checked; localStorage.setItem("qd-sound", audioEnabled ? "on" : "off"); sound("success"); toast(audioEnabled ? "صدا فعال شد." : "صدا خاموش شد."); });
+  $("enableNotifications").addEventListener("click", async () => {
+    if (!("Notification" in window)) { toast("این مرورگر از اعلان پشتیبانی نمی‌کند."); return; }
+    const permission = await Notification.requestPermission();
+    toast(permission === "granted" ? "اعلان‌ها فعال شدند." : "اجازه اعلان داده نشد.");
+    if (permission === "granted") { notificationsPrimed = false; loadActivity(); }
+  });
+  $("renameDevice").addEventListener("click", async () => {
+    const label = window.prompt("نام جدید این دستگاه:", device?.label || "");
+    if (!label?.trim()) return;
+    try { await rawApi("devices/rename", { label: label.trim() }); device.label = label.trim(); await secureSet("device", device); $("currentDeviceLabel").textContent = device.label; toast("نام دستگاه تغییر کرد."); await loadDevices(); }
+    catch (err) { toast(err.message || "تغییر نام ناموفق بود."); }
+  });
   $("modalHost").addEventListener("click", e => { if (e.target.classList.contains("modal-backdrop")) $("modalHost").innerHTML = ""; });
   window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); installPrompt = e; });
   window.addEventListener("appinstalled", () => { toast("QuickDrop نصب شد ✦"); installPrompt = null; });
@@ -940,8 +1125,8 @@ button:focus-visible,input:focus-visible,textarea:focus-visible,select:focus-vis
       else showOnly("authView");
     } catch { showOnly("authView"); }
   })();
-  sb.auth.onAuthStateChange((_event, nextSession) => {
-    if (nextSession && !session) handleSession(nextSession);
+  sb.auth.onAuthStateChange((event, nextSession) => {
+    if (nextSession && (!session || event === "SIGNED_IN")) handleSession(nextSession);
     else if (!nextSession && session) { clearInterval(pollTimer); session = null; device = null; showOnly("authView"); }
   });
 })();
