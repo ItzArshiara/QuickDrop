@@ -37,9 +37,10 @@ button:disabled{opacity:.55;cursor:wait}.status{min-height:24px;margin-top:14px;
     if(!response.ok)throw new Error(result.error||"تأیید دستگاه انجام نشد.");
    }
    $("status").textContent="تأیید با موفقیت انجام شد. به دستگاهی که درخواست دسترسی داده برگرد.";
-   $("confirm").textContent="بازگشت به صفحه قبلی";
-   $("confirm").disabled=false;
-   $("confirm").onclick=()=>history.back();
+   const oldButton=$("confirm"), backButton=oldButton.cloneNode(false);
+   backButton.textContent="بازگشت به صفحه قبلی"; backButton.disabled=false;
+   oldButton.replaceWith(backButton);
+   backButton.addEventListener("click",()=>history.back());
   }catch(e){$("status").textContent=e.message||"لینک معتبر نیست یا قبلاً استفاده شده است.";$("status").classList.add("error");$("confirm").disabled=false;}
  });
 })();
