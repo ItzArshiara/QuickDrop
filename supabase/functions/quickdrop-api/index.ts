@@ -116,6 +116,7 @@ Deno.serve(async (req: Request) => {
       last_seen_at: new Date().toISOString()
     });
     if (insertError) return fail("Could not register this device. Try again.", 500);
+    await logActivity(admin, user.id, deviceId, first ? "device_registered" : "device_requested", null, { label: String(body.label ?? "My device").slice(0, 80) });
     return json({ status: first ? "approved" : "pending", primary: first });
   }
 
@@ -136,6 +137,7 @@ Deno.serve(async (req: Request) => {
       expires_at: new Date(Date.now() + 15 * 60 * 1000).toISOString()
     }).select("id").single();
     if (error || !data?.id) return fail("Could not prepare the email approval link.", 500);
+    await logActivity(admin, user.id, deviceId, "device_approval_email_requested", null, {});
     return json({ approval_id: data.id, token, expires_in: 900 });
   }
 
@@ -293,6 +295,7 @@ Deno.serve(async (req: Request) => {
     if (!item?.file_path) return fail("File not found.", 404);
     const { data, error } = await admin.storage.from(BUCKET).createSignedUrl(item.file_path, 60, { download: item.file_name || true });
     if (error || !data?.signedUrl) return fail("Could not prepare the download.", 500);
+    await logActivity(admin, user.id, deviceId, "file_accessed", targetId, { file_name: item.file_name });
     return json({ url: data.signedUrl });
   }
   if (action === "items/delete") {
@@ -300,7 +303,7 @@ Deno.serve(async (req: Request) => {
     const { data: item } = await admin.from("items").select("id,file_path").eq("id", targetId).eq("user_id", user.id).is("deleted_at", null).maybeSingle();
     if (!item) return fail("Item not found.", 404);
     const now = new Date().toISOString();
-    const { error } = await admin.from("items").update({ deleted_at: now, purge_at: new Date(Date.now() + 30 * 86400000).toISOString() }).eq("id", targetId).eq("user_id", user.id);
+    const { error } = await admin.from("items").update({ deleted_at: now, purge_at: new Date(Date.now() + 30 * 86400000).toISOString(), expires_at: null }).eq("id", targetId).eq("user_id", user.id);
     if (error) return fail("Could not move the item to trash.", 500);
     await admin.from("quickdrop_shares").update({ revoked_at: now }).eq("item_id", targetId).is("revoked_at", null);
     await logActivity(admin, user.id, deviceId, "item_trashed", targetId, {});
